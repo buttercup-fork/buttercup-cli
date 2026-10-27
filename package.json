@@ -12,7 +12,7 @@
   },
   "scripts": {
     "build": "tsc",
-    "test": "npm run build && node --test --test-concurrency=1 test/daemon.test.mjs test/cli.test.mjs"
+    "test": "npm run build && node --test --test-concurrency=1 test/daemon.test.mjs test/cli.test.mjs test/security.test.mjs test/launch.test.mjs"
   },
   "files": [
     "dist/**/*.js"

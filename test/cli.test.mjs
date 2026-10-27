@@ -4,11 +4,9 @@ import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { readFileSync } from "node:fs";
-import { ROOT, runCli, startDaemon, useTempHome, waitForPortFree } from "./helpers.mjs";
+import { ROOT, runCli, send, startDaemon, useTempHome } from "./helpers.mjs";
 
 const home = useTempHome();
-const { generateKeyPair, storeKeys, getKeys } = await import("../dist/library/keys.js");
-const { sendMessage } = await import("../dist/client/request.js");
 const { version } = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8"));
 
 const PASSWORD = "cli test password";
@@ -17,22 +15,14 @@ describe("command line", () => {
     let daemon;
 
     before(async () => {
-        const keyPair = await generateKeyPair();
-        await storeKeys(keyPair);
-        daemon = await startDaemon(home.env, keyPair);
-        const reply = await sendMessage(
-            {
-                type: "add-vault",
-                payload: {
-                    initialise: true,
-                    masterPassword: PASSWORD,
-                    name: "personal",
-                    path: path.join(home.home, "personal.bcup"),
-                    type: "file"
-                }
-            },
-            await getKeys()
-        );
+        daemon = await startDaemon(home);
+        const reply = await send(home, "add-vault", {
+            initialise: true,
+            masterPassword: PASSWORD,
+            name: "personal",
+            path: path.join(home.home, "personal.bcup"),
+            type: "file"
+        });
         assert.equal(reply.status, "ok", reply.error);
     });
 
@@ -105,7 +95,7 @@ describe("command line", () => {
         const { code, stdout } = await runCli(["shutdown"], home.env);
         assert.equal(code, 0);
         assert.match(stdout, /Sent shutdown command/);
-        await waitForPortFree();
+        await daemon.waitExit(5000);
         const status = await runCli([], home.env);
         assert.match(status.stdout, /Daemon\s+\[OFFLINE/);
     });

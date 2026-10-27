@@ -1,31 +1,34 @@
-// The daemon's message protocol end to end: a real daemon process, a real vault
-// file, the cli's own client code. Pins today's behaviour before the core upgrade.
+// The daemon's commands end to end: a real daemon process, a real vault file.
+// Transport and authentication are in security.test.mjs.
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { rawRequest, startDaemon, useTempHome, waitForPortFree } from "./helpers.mjs";
+import {
+    LEGACY,
+    authHeaders,
+    daemonPort,
+    rawRequest,
+    readDaemonFile,
+    send as sendTo,
+    startDaemon,
+    useTempHome
+} from "./helpers.mjs";
 
 const home = useTempHome();
-const { generateKeyPair, storeKeys, getKeys } = await import("../dist/library/keys.js");
-const { sendMessage, daemonRunning } = await import("../dist/client/request.js");
 
 const PASSWORD = "correct horse battery staple";
 const VAULT_PATH = path.join(home.home, "work.bcup");
 
-async function send(type, payload) {
-    return sendMessage(payload === undefined ? { type } : { type, payload }, await getKeys());
-}
+const send = (type, payload) => sendTo(home, type, payload);
 
 describe("daemon protocol", () => {
     let daemon;
-    let keyPair;
     let sourceID;
 
     before(async () => {
-        keyPair = await generateKeyPair();
-        await storeKeys(keyPair);
-        daemon = await startDaemon(home.env, keyPair);
+        daemon = await startDaemon(home);
     });
 
     after(async () => {
@@ -34,14 +37,18 @@ describe("daemon protocol", () => {
     });
 
     test("answers GET / with its type", async () => {
-        assert.equal(await daemonRunning(), true);
-        const reply = await rawRequest("GET");
+        const reply = await rawRequest({ port: daemonPort(home), headers: authHeaders(home) });
         assert.equal(reply.status, 200);
         assert.equal(JSON.parse(reply.body).type, "bcup-cli-daemon");
     });
 
-    test("refuses a request it cannot decrypt", async () => {
-        const reply = await rawRequest("POST", "not encrypted", { "Content-Type": "text/plain" });
+    test("refuses a command without the token", async () => {
+        const reply = await rawRequest({
+            port: daemonPort(home),
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ type: "list-sources", payload: { locked: true, unlocked: true } })
+        });
         assert.equal(reply.status, 401);
     });
 
@@ -102,10 +109,23 @@ describe("daemon protocol", () => {
         assert.equal(right.payload.vault.status, "unlocked");
     });
 
+    test("locks one vault by id and by index (B-700)", async () => {
+        const status = async () => (await send("list-sources", { locked: true, unlocked: true })).payload.sources[0].status;
+        const byID = await send("lock-sources", { id: sourceID });
+        assert.equal(byID.status, "ok", byID.error);
+        assert.deepEqual(byID.payload.lockedIDs, [sourceID]);
+        assert.equal(await status(), "locked", "lock --id left the vault unlocked");
+        const unlocked = await send("unlock-source", { id: sourceID, masterPassword: PASSWORD });
+        assert.equal(unlocked.status, "ok", unlocked.error);
+        const byIndex = await send("lock-sources", { index: 0 });
+        assert.equal(byIndex.status, "ok", byIndex.error);
+        assert.equal(await status(), "locked", "lock --index left the vault unlocked");
+    });
+
     test("keeps the vault across a daemon restart (locked, then unlockable)", async () => {
         await send("shutdown");
         await daemon.stop();
-        daemon = await startDaemon(home.env, keyPair);
+        daemon = await startDaemon(home);
         const list = await send("list-sources", { locked: true, unlocked: true });
         assert.equal(list.status, "ok", list.error);
         assert.equal(list.payload.sources.length, 1);
@@ -147,10 +167,10 @@ describe("daemon protocol", () => {
         });
         assert.equal(reply.status, "error");
         assert.match(reply.error, /ENOENT/);
-        // Today's behaviour, a bug (B-703): the failed vault stays in the list, locked
+        // B-703: a vault that failed to add must not stay in the list
         const list = await send("list-sources", { locked: true, unlocked: true });
-        const failed = list.payload.sources.find((source) => source.name === "nofolder");
-        assert.equal(failed?.status, "locked");
+        const names = list.payload.sources.map((source) => source.name);
+        assert.deepEqual(names, ["again"]);
     });
 
     test("answers an unknown command with an error", async () => {
@@ -159,10 +179,35 @@ describe("daemon protocol", () => {
         assert.match(reply.error, /Invalid command/);
     });
 
-    test("shuts down on request", async () => {
+    test("names a vault it cannot find instead of failing inside (B-702)", async () => {
+        const id = randomUUID();
+        const cases = [
+            ["unlock-source", { id, masterPassword: PASSWORD }],
+            ["unlock-source", { index: 99, masterPassword: PASSWORD }],
+            ["vault-contents", { id }],
+            ["vault-contents", { index: 99 }],
+            ["vault-contents", { vault: "no such vault" }],
+            ["lock-sources", { id }],
+            ["lock-sources", { index: 99 }],
+            ["remove-sources", { id }],
+            ["remove-sources", { index: 99 }]
+        ];
+        for (const [type, payload] of cases) {
+            const reply = await send(type, payload);
+            const label = `${type} ${JSON.stringify(payload)}`;
+            assert.equal(reply.status, "error", `${label} answered ${reply.status}`);
+            assert.match(reply.error, /^No vault (with id|at index|named) /, `${label}: ${reply.error}`);
+        }
+        const list = await send("list-sources", { locked: true, unlocked: true });
+        assert.deepEqual(list.payload.sources.map((source) => source.name), ["again"]);
+    });
+
+    test("shuts down on request: the process exits and daemon.json goes", async () => {
+        const port = daemonPort(home);
         const reply = await send("shutdown");
         assert.equal(reply.status, "ok");
-        await waitForPortFree();
-        assert.equal(await daemonRunning(), false);
+        await daemon.waitExit(5000);
+        if (!LEGACY) assert.equal(readDaemonFile(home), null, "daemon.json left behind");
+        assert.equal((await rawRequest({ port })).status, 0, "something still answers on the daemon's port");
     });
 });
