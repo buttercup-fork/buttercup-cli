@@ -1,17 +1,16 @@
-import fetch from "node-fetch";
-import { decryptContent, encryptContent } from "../library/encryption";
-import { DAEMON_PORT, DAEMON_REQUEST_TIMEOUT } from "../symbols";
-import { DaemonRequest, DaemonResponse, RSAKeyPair } from "../types";
+import { decryptContent, encryptContent } from "../library/encryption.js";
+import { DAEMON_PORT, DAEMON_REQUEST_TIMEOUT } from "../symbols.js";
+import { DaemonRequest, DaemonResponse, RSAKeyPair } from "../types.js";
 
 const API = `http://localhost:${DAEMON_PORT}/`;
 
 export async function daemonRunning(): Promise<boolean> {
     try {
         const response = await fetch(API, {
-            timeout: DAEMON_REQUEST_TIMEOUT
+            signal: AbortSignal.timeout(DAEMON_REQUEST_TIMEOUT)
         });
         if (response.ok) return true;
-    } catch (err) {}
+    } catch {}
     return false;
 }
 
@@ -19,7 +18,7 @@ export async function sendMessage(request: DaemonRequest, keys: RSAKeyPair): Pro
     const encrypted = await encryptContent(JSON.stringify(request), keys);
     const response = await fetch(API, {
         method: "POST",
-        timeout: DAEMON_REQUEST_TIMEOUT,
+        signal: AbortSignal.timeout(DAEMON_REQUEST_TIMEOUT),
         headers: {
             "Content-Type": "text/plain"
         },

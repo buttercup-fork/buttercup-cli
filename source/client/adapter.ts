@@ -1,8 +1,8 @@
 import { VaultSourceID } from "buttercup";
-import { launchDaemon } from "../client/launch";
-import { sendMessage } from "../client/request";
-import { getKeys } from "../library/keys";
-import { AddVaultPayload, AddVaultResponse, DaemonCommand, DaemonResponseStatus, ListSourcesPayload, ListSourcesResponse, VaultDescription } from "../types";
+import { launchDaemon } from "../client/launch.js";
+import { sendMessage } from "../client/request.js";
+import { getKeys } from "../library/keys.js";
+import { AddVaultPayload, AddVaultResponse, DaemonCommand, DaemonResponseStatus, ListSourcesPayload, ListSourcesResponse, VaultDescription } from "../types.js";
 
 export async function addVault(requestPayload: AddVaultPayload): Promise<VaultSourceID> {
     // Launch daemon

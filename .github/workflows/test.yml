@@ -1,0 +1,25 @@
+name: Tests
+
+# Branches only: pushing a tag shouldn't start a run of its own
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+jobs:
+  specs:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # Supported Node versions: see "engines" in package.json
+        node-version: [22.x, 24.x]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Node.js specs ${{ matrix.node-version }}
+        uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+      - run: npm ci
+      # Builds, then starts real daemons on port 51020 one test file at a time
+      - run: npm test

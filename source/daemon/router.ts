@@ -1,7 +1,9 @@
-import { getKeys } from "../library/keys";
-import { encryptContent } from "../library/encryption";
-import { stopDaemon } from "./app";
-import { renewTimer, stopTimer } from "./timer";
+import { Request, Response } from "express";
+import { VaultFacade } from "buttercup";
+import { getKeys } from "../library/keys.js";
+import { encryptContent } from "../library/encryption.js";
+import { stopDaemon } from "./app.js";
+import { renewTimer, stopTimer } from "./timer.js";
 import {
     addVault,
     getSourceAtIndex,
@@ -13,7 +15,7 @@ import {
     removeAllVaults,
     removeVault,
     unlockVault
-} from "./buttercup/vaultMgmt";
+} from "./buttercup/vaultMgmt.js";
 import {
     AddVaultPayload,
     AddVaultResponse,
@@ -28,17 +30,17 @@ import {
     VaultContentsPayload,
     VaultContentsResponse,
     VaultDescription
-} from "../types";
+} from "../types.js";
 
-export async function handleCommand(req, res) {
+export async function handleCommand(req: Request, res: Response) {
     const payload: DaemonRequest = req.body;
-    let resp;
+    let resp: DaemonResponse;
     try {
         resp = await routeCommand(payload);
     } catch (err) {
         resp = {
             status: DaemonResponseStatus.Error,
-            error: `Command failed: ${err.message}`
+            error: `Command failed: ${(err as Error).message}`
         };
     }
     const keys = await getKeys();
@@ -64,18 +66,20 @@ async function routeCommand(request: DaemonRequest): Promise<DaemonResponse> {
         }
         case DaemonCommand.GetVaultContents: {
             const { id, index, vault } = request.payload as VaultContentsPayload;
-            let facade;
+            // A missing source fails inside getVaultFacade and comes back as
+            // "Command failed: ..." (B-702, step 2)
+            let facade: VaultFacade | undefined;
             if (id) {
                 const manager = await getVaultManager();
                 const source = manager.getSourceForID(id);
-                facade = await getVaultFacade(source);
+                facade = await getVaultFacade(source!);
             } else if (typeof index === "number" && index >= 0) {
                 const source = await getSourceAtIndex(index);
-                facade = await getVaultFacade(source);
+                facade = await getVaultFacade(source!);
             } else if (typeof vault === "string") {
                 const manager = await getVaultManager();
                 const source = manager.sources.find(src => src.name === vault);
-                facade = await getVaultFacade(source);
+                facade = await getVaultFacade(source!);
             }
             if (!facade) {
                 return {

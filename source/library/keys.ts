@@ -1,15 +1,9 @@
-import fs from "fs";
-import path from "path";
-import crypto from "crypto";
-import pify from "pify";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import path from "node:path";
+import crypto from "node:crypto";
 import createMode from "stat-mode";
-import { getConfigDirectory } from "./config";
-import { RSAKeyPair } from "../types";
-
-const mkdir = pify(fs.mkdir);
-const readFile = pify(fs.readFile);
-const stat = pify(fs.stat);
-const writeFile = pify(fs.writeFile);
+import { getConfigDirectory } from "./config.js";
+import { RSAKeyPair } from "../types.js";
 
 // Key generation based off this article: https://www.sohamkamani.com/nodejs/rsa-encryption/
 
@@ -28,7 +22,7 @@ export function generateKeyPair(): Promise<RSAKeyPair> {
                     format: "pem"
                 }
             },
-            (err: Error, pubKey: string, privKey: string) => {
+            (err: Error | null, pubKey: string, privKey: string) => {
                 if (err) return reject(err);
                 resolve({
                     public: pubKey,
@@ -60,7 +54,8 @@ export async function storeKeys(keyPair: RSAKeyPair) {
         keys: keyPair,
         ts: (new Date()).toISOString()
     }));
-    // Change permissions
+    // Change permissions. The mode below is computed but never written back to the
+    // file, so the key file keeps the default permissions (B-319, fixed in step 2).
     const fileStat = await stat(filename);
     const mode = createMode(fileStat);
     mode.owner.read = true;

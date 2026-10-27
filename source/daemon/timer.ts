@@ -1,7 +1,7 @@
-import { stopDaemon } from "./app";
+import { stopDaemon } from "./app.js";
 
-let __timer = null,
-    __timerDelay;
+let __timer: NodeJS.Timeout | undefined,
+    __timerDelay = 0;
 
 function onTimerExpire() {
     stopDaemon();

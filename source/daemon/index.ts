@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 
-import { daemonRunning } from "../client/request";
-import { startDaemon } from "./app";
-import { startShutdownTimer } from "./timer";
-import { initialise as initialiseBcup } from "./buttercup/vaultMgmt";
+import { daemonRunning } from "../client/request.js";
+import { startDaemon } from "./app.js";
+import { startShutdownTimer } from "./timer.js";
+import { initialise as initialiseBcup } from "./buttercup/vaultMgmt.js";
 import {
     DAEMON_EXIT_ALREADY_RUNNING,
     DAEMON_EXIT_NO_KEYS,
     DAEMON_EXIT_NO_TTL
-} from "../symbols";
+} from "../symbols.js";
 
 export async function boot() {
     checkEnv();
@@ -23,7 +23,7 @@ export async function boot() {
     // Start
     await startDaemon();
     // Run shutdown timer
-    startShutdownTimer(parseInt(process.env.TTL, 10));
+    startShutdownTimer(parseInt(process.env.TTL as string, 10));
 }
 
 function checkEnv() {

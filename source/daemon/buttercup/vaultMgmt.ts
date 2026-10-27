@@ -1,4 +1,4 @@
-import path from "path";
+import path from "node:path";
 import {
     Credentials,
     VaultFacade,
@@ -8,9 +8,9 @@ import {
     createVaultFacade,
     init
 } from "buttercup";
-import { FileStorageInterface } from "./FileStorageInterface";
-import { getConfigDirectory } from "../../library/config";
-import { AddVaultPayload, DatasourceType, UUID, VaultDescription } from "../../types";
+import { FileStorageInterface } from "./FileStorageInterface.js";
+import { getConfigDirectory } from "../../library/config.js";
+import { AddVaultPayload, DatasourceType, UUID, VaultDescription } from "../../types.js";
 
 let __vaultManager: VaultManager;
 
@@ -82,11 +82,12 @@ export async function lockAllVaults(): Promise<Array<VaultDescription>> {
 
 export async function lockVaults(ids: Array<UUID>): Promise<Array<VaultDescription>> {
     const manager = await getVaultManager();
-    const targets = ids.reduce((sources, nextID) => {
+    const targets = ids.reduce((sources: Array<VaultSource>, nextID) => {
         const source = manager.getSourceForID(nextID);
         if (source) sources.push(source);
         return sources;
     }, []);
+    // Never calls source.lock(): the vaults stay unlocked (B-700, step 2)
     return targets.map((source: VaultSource) => sourceToDescription(source, manager.sources));
 }
 
@@ -101,7 +102,8 @@ export async function removeAllVaults(): Promise<Array<VaultDescription>> {
 
 export async function removeVault(id: UUID): Promise<VaultDescription> {
     const manager = await getVaultManager();
-    const source = manager.getSourceForID(id);
+    // A missing source fails in sourceToDescription (B-702, step 2)
+    const source = manager.getSourceForID(id)!;
     const desc = sourceToDescription(source, manager.sources);
     await manager.removeSource(id);
     return desc;
@@ -118,12 +120,13 @@ function sourceToDescription(source: VaultSource, sources: Array<VaultSource>): 
     };
 }
 
-export async function unlockVault(id: UUID, masterPassword: string): Promise<VaultDescription> {
+export async function unlockVault(id: UUID, masterPassword: string | null): Promise<VaultDescription> {
     if (!masterPassword) {
         throw new Error("Cannot unlock: No password provided");
     }
     const manager = await getVaultManager();
-    const source = manager.getSourceForID(id);
+    // A missing source fails on .status (B-702, step 2)
+    const source = manager.getSourceForID(id)!;
     if (source.status === VaultSourceStatus.Unlocked) {
         throw new Error(`Vault is already unlocked: ${id}`);
     }

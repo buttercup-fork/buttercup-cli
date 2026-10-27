@@ -4,7 +4,7 @@ export interface AddVaultPayload {
     initialise?: boolean;
     masterPassword: string;
     name: string;
-    path?: string;
+    path?: string | null;
     type: DatasourceType;
 }
 
@@ -23,7 +23,8 @@ export interface ArgV {
 }
 
 export interface ArgVAdd extends ArgV {
-    _: ["vaults" | "vault", Filename?];
+    /** ["vault" | "vaults", optional file path] */
+    _: Array<string>;
     name?: string;
     type?: DatasourceType;
 }
@@ -66,12 +67,12 @@ export enum DaemonCommand {
 
 export interface DaemonRequest {
     type: DaemonCommand;
-    payload?: AddVaultPayload | ListSourcesPayload | LockSourcesPayload | RemoveSourcesPayload | UnlockSourcePayload;
+    payload?: AddVaultPayload | ListSourcesPayload | LockSourcesPayload | RemoveSourcesPayload | UnlockSourcePayload | VaultContentsPayload;
 }
 
 export interface DaemonResponse {
     error?: string;
-    payload?: AddVaultResponse | ListSourcesResponse | LockSourcesResponse | RemoveSourcesResponse | UnlockSourceResponse;
+    payload?: AddVaultResponse | ListSourcesResponse | LockSourcesResponse | RemoveSourcesResponse | UnlockSourceResponse | VaultContentsResponse;
     status: DaemonResponseStatus;
 }
 

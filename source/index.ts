@@ -3,18 +3,18 @@
 import minimist from "minimist";
 import chalk from "chalk";
 import boxen from "boxen";
-import { logError } from "./library/error";
-import { markInstalledVersion } from "./library/config";
-import { add as addVault } from "./commands/add";
-import { list as listItems } from "./commands/list";
-import { remove as removeItems } from "./commands/remove";
-import { shutdown as shutdownDaemon } from "./client/shutdown";
-import { lock as lockItems } from "./commands/lock";
-import { unlock as unlockItem } from "./commands/unlock";
-import { boot as bootDaemon } from "./daemon/index";
-import { daemonRunning } from "./client/request";
-import { ArgV, ArgVAdd, ArgVList, ArgVLock, ArgVRemove, ArgVUnlock } from "./types";
-const packageInfo = require("../package.json");
+import { logError } from "./library/error.js";
+import { markInstalledVersion } from "./library/config.js";
+import { add as addVault } from "./commands/add.js";
+import { list as listItems } from "./commands/list.js";
+import { remove as removeItems } from "./commands/remove.js";
+import { shutdown as shutdownDaemon } from "./client/shutdown.js";
+import { lock as lockItems } from "./commands/lock.js";
+import { unlock as unlockItem } from "./commands/unlock.js";
+import { boot as bootDaemon } from "./daemon/index.js";
+import { daemonRunning } from "./client/request.js";
+import { ArgV, ArgVAdd, ArgVList, ArgVLock, ArgVRemove, ArgVUnlock } from "./types.js";
+import { getPackageInfo } from "./library/package.js";
 
 const OFFLINE = chalk.red("OFFLINE");
 const ONLINE = chalk.green("ONLINE ");
@@ -63,7 +63,7 @@ function logo() {
         chalk.bold.green(" Buttercup "),
         {
             padding: 0,
-            borderStyle: boxen.BorderStyle.SingleDouble
+            borderStyle: "singleDouble"
         }
     ));
     console.log("");
@@ -106,7 +106,7 @@ async function status() {
 }
 
 function version() {
-    console.log(packageInfo.version);
+    console.log(getPackageInfo().version);
 }
 
 init().catch((err: Error) => {

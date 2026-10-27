@@ -1,9 +1,9 @@
 import PrettyError from "pretty-error";
 import chalk from "chalk";
 
-let __pe;
+let __pe: PrettyError | undefined;
 
-function getPrettyError() {
+function getPrettyError(): PrettyError {
     return (__pe = __pe || new PrettyError());
 }
 

@@ -1,13 +1,13 @@
 import Table from "cli-table3";
 import chalk from "chalk";
 import { EntryPropertyType, Group, GroupFacade, VaultSourceStatus } from "buttercup";
-import { launchDaemon } from "../client/launch";
-import { sendMessage } from "../client/request";
-import { getCurrentVaults } from "../client/adapter";
-import { getKeys } from "../library/keys";
-import { generateIndentation } from "../library/formatting";
-import { TREE_INDENT_SPACES } from "../symbols";
-import { ArgVList, DaemonCommand, DaemonResponseStatus, VaultContentsPayload, VaultContentsResponse } from "../types";
+import { launchDaemon } from "../client/launch.js";
+import { sendMessage } from "../client/request.js";
+import { getCurrentVaults } from "../client/adapter.js";
+import { getKeys } from "../library/keys.js";
+import { generateIndentation } from "../library/formatting.js";
+import { TREE_INDENT_SPACES } from "../symbols.js";
+import { ArgVList, DaemonCommand, DaemonResponseStatus, VaultContentsPayload, VaultContentsResponse } from "../types.js";
 
 export async function list(argv: ArgVList) {
     const [type] = argv._;
@@ -56,10 +56,10 @@ async function listGroups(argv: ArgVList, renderEntries: boolean = false) {
     if (response.status !== DaemonResponseStatus.OK) {
         throw new Error(`Failed fetching vault contents: ${response.error || "Unknown error"}`);
     }
-    const { vault: vaultFacade } = (<VaultContentsResponse> response.payload);
+    const { vault: vaultFacade } = response.payload as VaultContentsResponse;
     // Render
     if (output === "tree") {
-        (function renderGroups(groups: Array<GroupFacade>, parent = "0", indent = 0) {
+        (function renderGroups(groups: Array<GroupFacade>, parent: string | null = "0", indent = 0) {
             groups.forEach(group => {
                 if (group.parentID !== parent) return;
                 const isTrash = group.attributes[Group.Attribute.Role] === "trash";
@@ -70,7 +70,7 @@ async function listGroups(argv: ArgVList, renderEntries: boolean = false) {
                 if (renderEntries) {
                     vaultFacade.entries.forEach(entry => {
                         if (entry.parentID === group.id) {
-                            const entryTitle = entry.fields.find(f => f.propertyType === EntryPropertyType.Property && f.property === "title").value;
+                            const entryTitle = entry.fields.find(f => f.propertyType === EntryPropertyType.Property && f.property === "title")!.value;
                             console.log(`${generateIndentation(indent + 1)}${chalk.dim(entry.id)} ${entryTitle}`);
                         }
                     });
@@ -92,7 +92,7 @@ async function listSources(argv: ArgVList) {
         const table = new Table({
             head: ["#", "Name", "Type", "Status", "ID"].map(str => chalk.white.bold(str))
         });
-        const highlightStatus = status => {
+        const highlightStatus = (status: VaultSourceStatus) => {
             if (status === VaultSourceStatus.Locked) {
                 return chalk.red(status);
             } else if (status === VaultSourceStatus.Unlocked) {

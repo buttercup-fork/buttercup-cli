@@ -1,7 +1,6 @@
-import crypto from "crypto";
+import crypto from "node:crypto";
 import { EncryptionType, createSession } from "iocane";
-import randomString from "crypto-random-string";
-import { RSAKeyPair } from "../types";
+import { RSAKeyPair } from "../types.js";
 
 const CRYPTO_SEP = "||";
 
@@ -49,6 +48,7 @@ async function encryptContentRSA(content: string, keyPair: RSAKeyPair): Promise<
     return encryptedData.toString("base64");
 }
 
+/** 32 random characters (was crypto-random-string's hex alphabet; now base64url, 192 bits) */
 function generateSecret(): string {
-    return randomString({ length: 32 });
+    return crypto.randomBytes(24).toString("base64url");
 }

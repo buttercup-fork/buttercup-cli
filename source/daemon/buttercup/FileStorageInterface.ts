@@ -1,9 +1,5 @@
-import fs from "fs";
+import { readFile, writeFile } from "node:fs/promises";
 import { StorageInterface } from "buttercup";
-import pify from "pify";
-
-const readFile = pify(fs.readFile);
-const writeFile = pify(fs.writeFile);
 
 export class FileStorageInterface extends StorageInterface {
     path: string;
@@ -41,11 +37,11 @@ export class FileStorageInterface extends StorageInterface {
         await writeFile(this.path, JSON.stringify(content));
     }
 
-    async _getContent() {
+    async _getContent(): Promise<Record<string, string> | null> {
         try {
-            const raw = await readFile(this.path);
-            return JSON.parse(raw);
-        } catch (err) {
+            const raw = await readFile(this.path, "utf8");
+            return JSON.parse(raw) as Record<string, string>;
+        } catch {
             return null;
         }
     }
