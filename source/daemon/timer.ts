@@ -4,7 +4,7 @@ let __timer: NodeJS.Timeout | undefined,
     __timerDelay = 0;
 
 function onTimerExpire() {
-    stopDaemon();
+    void stopDaemon();
 }
 
 export function renewTimer() {

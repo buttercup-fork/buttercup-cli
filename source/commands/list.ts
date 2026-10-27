@@ -4,7 +4,6 @@ import { EntryPropertyType, Group, GroupFacade, VaultSourceStatus } from "butter
 import { launchDaemon } from "../client/launch.js";
 import { sendMessage } from "../client/request.js";
 import { getCurrentVaults } from "../client/adapter.js";
-import { getKeys } from "../library/keys.js";
 import { generateIndentation } from "../library/formatting.js";
 import { TREE_INDENT_SPACES } from "../symbols.js";
 import { ArgVList, DaemonCommand, DaemonResponseStatus, VaultContentsPayload, VaultContentsResponse } from "../types.js";
@@ -48,11 +47,10 @@ async function listGroups(argv: ArgVList, renderEntries: boolean = false) {
         index,
         vault
     };
-    const keys = await getKeys();
     const response = await sendMessage({
         type: DaemonCommand.GetVaultContents,
         payload: requestPayload
-    }, keys);
+    });
     if (response.status !== DaemonResponseStatus.OK) {
         throw new Error(`Failed fetching vault contents: ${response.error || "Unknown error"}`);
     }

@@ -1,18 +1,16 @@
 import { VaultSourceID } from "buttercup";
 import { launchDaemon } from "../client/launch.js";
 import { sendMessage } from "../client/request.js";
-import { getKeys } from "../library/keys.js";
 import { AddVaultPayload, AddVaultResponse, DaemonCommand, DaemonResponseStatus, ListSourcesPayload, ListSourcesResponse, VaultDescription } from "../types.js";
 
 export async function addVault(requestPayload: AddVaultPayload): Promise<VaultSourceID> {
     // Launch daemon
     await launchDaemon();
     // Request addition
-    const keys = await getKeys();
     const response = await sendMessage({
         type: DaemonCommand.AddVault,
         payload: requestPayload
-    }, keys);
+    });
     if (response.status !== DaemonResponseStatus.OK) {
         throw new Error(`Failed adding vault: ${response.error || "Unknown error"}`);
     }
@@ -25,7 +23,6 @@ export async function getCurrentVaults(locked: boolean = true, unlocked: boolean
     // Launch daemon
     await launchDaemon();
     // Request vaults
-    const keys = await getKeys();
     const requestPayload: ListSourcesPayload = {
         locked,
         unlocked
@@ -33,7 +30,7 @@ export async function getCurrentVaults(locked: boolean = true, unlocked: boolean
     const response = await sendMessage({
         type: DaemonCommand.ListSources,
         payload: requestPayload
-    }, keys);
+    });
     if (response.status !== DaemonResponseStatus.OK) {
         throw new Error(`Failed listing vaults: ${response.error || "Unknown error"}`);
     }

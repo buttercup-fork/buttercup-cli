@@ -127,11 +127,6 @@ export interface RemoveSourcesResponse {
     removedIDs: Array<UUID>;
 }
 
-export interface RSAKeyPair {
-    public: string;
-    private: string;
-}
-
 export interface UnlockSourcePayload {
     id?: UUID;
     index?: number;
