@@ -134,13 +134,27 @@ export async function waitFor(check, timeoutMs, label) {
     throw new Error(`Timed out waiting for ${label}`);
 }
 
+/**
+ * Is the process still running? A zombie counts as exited: in the CI container PID 1
+ * (`tail -f /dev/null`) never reaps, so a daemon the cli detached stays a zombie after
+ * it exits, and kill(pid, 0) still succeeds on it.
+ */
 export function pidAlive(pid) {
     try {
         process.kill(pid, 0);
-        return true;
     } catch (error) {
         return error.code === "EPERM";
     }
+    if (process.platform === "linux") {
+        try {
+            // /proc/<pid>/stat: "pid (comm) state ..."; comm may contain spaces or ")"
+            const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+            return stat.slice(stat.lastIndexOf(")") + 2, stat.lastIndexOf(")") + 3) !== "Z";
+        } catch {
+            return false;
+        }
+    }
+    return true;
 }
 
 /** Start the daemon as `bcup --daemon` would run it, with the test home */
