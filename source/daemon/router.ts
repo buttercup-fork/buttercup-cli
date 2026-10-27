@@ -1,15 +1,11 @@
-import { Request, Response } from "express";
-import { VaultFacade } from "buttercup";
-import { getKeys } from "../library/keys.js";
-import { encryptContent } from "../library/encryption.js";
 import { stopDaemon } from "./app.js";
 import { renewTimer, stopTimer } from "./timer.js";
 import {
+    VaultNotFoundError,
     addVault,
-    getSourceAtIndex,
+    findSource,
     getVaultFacade,
     getVaultsList,
-    getVaultManager,
     lockAllVaults,
     lockVaults,
     removeAllVaults,
@@ -32,100 +28,51 @@ import {
     VaultDescription
 } from "../types.js";
 
-export async function handleCommand(req: Request, res: Response) {
-    const payload: DaemonRequest = req.body;
-    let resp: DaemonResponse;
+export async function handleCommand(request: DaemonRequest): Promise<DaemonResponse> {
     try {
-        resp = await routeCommand(payload);
+        return await routeCommand(request);
     } catch (err) {
-        resp = {
+        const message = (err as Error).message;
+        return {
             status: DaemonResponseStatus.Error,
-            error: `Command failed: ${(err as Error).message}`
+            error: err instanceof VaultNotFoundError ? message : `Command failed: ${message}`
         };
     }
-    const keys = await getKeys();
-    const encrypted = await encryptContent(JSON.stringify(resp), keys);
-    // Stop only once the shutdown reply is out. A timer started before the reply was
-    // encrypted could fire while the connection was still busy; close() then left it
-    // open and the daemon kept answering on it (seen on the slower CI runner).
-    if (payload?.type === DaemonCommand.Shutdown && resp.status === DaemonResponseStatus.OK) {
-        res.once("finish", () => {
-            stopTimer();
-            stopDaemon();
-        });
-    }
-    res
-        .status(200)
-        .set("Content-Type", "text/plain")
-        .send(encrypted);
+}
+
+function error(message: string): DaemonResponse {
+    return { status: DaemonResponseStatus.Error, error: message };
 }
 
 async function routeCommand(request: DaemonRequest): Promise<DaemonResponse> {
     renewTimer();
+    const payload = (request.payload ?? {}) as object;
     switch (request.type) {
         case DaemonCommand.AddVault: {
-            const source = await addVault(request.payload as AddVaultPayload);
-            const resp: AddVaultResponse = {
-                sourceID: source.id
-            };
-            return {
-                status: DaemonResponseStatus.OK,
-                payload: resp
-            };
+            const source = await addVault(payload as AddVaultPayload);
+            const resp: AddVaultResponse = { sourceID: source.id };
+            return { status: DaemonResponseStatus.OK, payload: resp };
         }
         case DaemonCommand.GetVaultContents: {
-            const { id, index, vault } = request.payload as VaultContentsPayload;
-            // A missing source fails inside getVaultFacade and comes back as
-            // "Command failed: ..." (B-702, step 2)
-            let facade: VaultFacade | undefined;
-            if (id) {
-                const manager = await getVaultManager();
-                const source = manager.getSourceForID(id);
-                facade = await getVaultFacade(source!);
-            } else if (typeof index === "number" && index >= 0) {
-                const source = await getSourceAtIndex(index);
-                facade = await getVaultFacade(source!);
-            } else if (typeof vault === "string") {
-                const manager = await getVaultManager();
-                const source = manager.sources.find(src => src.name === vault);
-                facade = await getVaultFacade(source!);
-            }
-            if (!facade) {
-                return {
-                    status: DaemonResponseStatus.Error,
-                    error: "No target found for vault contents"
-                };
-            }
-            return {
-                status: DaemonResponseStatus.OK,
-                payload: {
-                    vault: facade
-                } as VaultContentsResponse
-            };
+            const source = await findSource(payload as VaultContentsPayload);
+            if (!source) return error("No target found for vault contents");
+            const facade = await getVaultFacade(source);
+            return { status: DaemonResponseStatus.OK, payload: { vault: facade } as VaultContentsResponse };
         }
         case DaemonCommand.ListSources: {
             const sources = await getVaultsList();
             const resp: ListSourcesResponse = { sources };
-            return {
-                status: DaemonResponseStatus.OK,
-                payload: resp
-            };
+            return { status: DaemonResponseStatus.OK, payload: resp };
         }
         case DaemonCommand.LockSources: {
-            const { all, id, index } = request.payload as LockSourcesPayload;
+            const { all, ...target } = payload as LockSourcesPayload;
             let items: Array<VaultDescription>;
             if (all) {
                 items = await lockAllVaults();
-            } else if (id) {
-                items = await lockVaults([id]);
-            } else if (typeof index === "number" && index >= 0) {
-                const source = await getSourceAtIndex(index);
-                items = await lockVaults([source.id]);
             } else {
-                return {
-                    status: DaemonResponseStatus.Error,
-                    error: "No target specified for locking"
-                };
+                const source = await findSource(target);
+                if (!source) return error("No target specified for locking");
+                items = await lockVaults([source.id]);
             }
             return {
                 status: DaemonResponseStatus.OK,
@@ -136,60 +83,33 @@ async function routeCommand(request: DaemonRequest): Promise<DaemonResponse> {
             };
         }
         case DaemonCommand.RemoveSources: {
-            const { all, id, index } = request.payload as RemoveSourcesPayload;
+            const { all, ...target } = payload as RemoveSourcesPayload;
             let items: Array<VaultDescription>;
             if (all) {
                 items = await removeAllVaults();
-            } else if (id) {
-                const item = await removeVault(id);
-                items = [item];
-            } else if (typeof index === "number" && index >= 0) {
-                const source = await getSourceAtIndex(index);
-                const item = await removeVault(source.id);
-                items = [item];
             } else {
-                return {
-                    status: DaemonResponseStatus.Error,
-                    error: "No target specified for removal"
-                };
+                const source = await findSource(target);
+                if (!source) return error("No target specified for removal");
+                items = [await removeVault(source.id)];
             }
             return {
                 status: DaemonResponseStatus.OK,
-                payload: {
-                    removedIDs: items.map(item => item.id)
-                }
+                payload: { removedIDs: items.map(item => item.id) }
             };
         }
         case DaemonCommand.Shutdown:
-            // handleCommand stops the daemon once this reply is sent
-            return {
-                status: DaemonResponseStatus.OK
-            };
+            stopTimer();
+            // Answer first; the server closes every connection when it stops
+            setTimeout(() => void stopDaemon(), 50);
+            return { status: DaemonResponseStatus.OK };
         case DaemonCommand.UnlockSource: {
-            const { id, index, masterPassword = null } = request.payload as UnlockSourcePayload;
-            let vault: VaultDescription;
-            if (id) {
-                vault = await unlockVault(id, masterPassword);
-            } else if (typeof index === "number" && index >= 0) {
-                const source = await getSourceAtIndex(index);
-                vault = await unlockVault(source.id, masterPassword);
-            } else {
-                return {
-                    status: DaemonResponseStatus.Error,
-                    error: "No target specified for locking"
-                };
-            }
-            return {
-                status: DaemonResponseStatus.OK,
-                payload: {
-                    vault
-                }
-            };
+            const { masterPassword = null, ...target } = payload as UnlockSourcePayload;
+            const source = await findSource(target);
+            if (!source) return error("No target specified for unlocking");
+            const vault = await unlockVault(source.id, masterPassword);
+            return { status: DaemonResponseStatus.OK, payload: { vault } };
         }
         default:
-            return {
-                status: DaemonResponseStatus.Error,
-                error: `Invalid command: ${request.type}`
-            };
+            return error(`Invalid command: ${request.type}`);
     }
 }

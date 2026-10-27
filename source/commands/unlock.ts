@@ -1,15 +1,13 @@
 import { launchDaemon } from "../client/launch.js";
 import { sendMessage } from "../client/request.js";
-import { getKeys } from "../library/keys.js";
 import { getMasterPassword } from "../library/password.js";
 import { ArgVUnlock, DaemonCommand, DaemonResponseStatus, UnlockSourcePayload, UnlockSourceResponse, UUID } from "../types.js";
 
 async function execute(payload: UnlockSourcePayload): Promise<UnlockSourceResponse> {
-    const keys = await getKeys();
     const response = await sendMessage({
         type: DaemonCommand.UnlockSource,
         payload
-    }, keys);
+    });
     if (response.status !== DaemonResponseStatus.OK) {
         throw new Error(`Failed unlocking vaults: ${response.error || "Unknown error"}`);
     }
