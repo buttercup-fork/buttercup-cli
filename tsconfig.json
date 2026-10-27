@@ -3,9 +3,16 @@
         "allowJs": false,
         "esModuleInterop": true,
         "outDir": "./dist",
-        "module": "CommonJS",
-        "declaration": true,
-        "target": "es6"
+        "rootDir": "./source",
+        "module": "NodeNext",
+        "moduleResolution": "NodeNext",
+        "resolveJsonModule": true,
+        "target": "ES2023",
+        "lib": ["ES2023"],
+        "types": ["node"],
+        "strict": true,
+        "noUnusedLocals": true,
+        "forceConsistentCasingInFileNames": true
     },
     "include": [
         "./source/**/*"

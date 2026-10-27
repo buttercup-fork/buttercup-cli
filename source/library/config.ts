@@ -1,8 +1,8 @@
-import path from "path";
+import os from "node:os";
+import path from "node:path";
 import ConfigStore from "configstore";
-import userHome from "user-home";
-import { CONFIG_PACKAGE_NAME } from "../symbols";
-const packageInfo = require("../../package.json");
+import { CONFIG_PACKAGE_NAME } from "../symbols.js";
+import { getPackageInfo } from "./package.js";
 
 const CONFIG_DEFAULTS = {
     daemon: {
@@ -20,15 +20,15 @@ function getConfig(): ConfigStore {
 }
 
 export function getConfigDirectory(): string {
-    return path.join(userHome, ".buttercup/cli");
+    return path.join(os.homedir(), ".buttercup/cli");
 }
 
 export function getDaemonTTL(): string {
-    return getConfig().get("daemon.ttl");
+    return getConfig().get("daemon.ttl") as string;
 }
 
 export function markInstalledVersion() {
-    const { version } = packageInfo;
+    const { version } = getPackageInfo();
     const config = getConfig();
     if (!config.get("installed.version")) {
         config.set("installed.version", version);

@@ -1,7 +1,7 @@
 import inquirer from "inquirer";
-import { getMasterPassword } from "../library/password";
-import { addVault as requestAddVault, getCurrentVaults } from "../client/adapter";
-import { AddVaultPayload, ArgVAdd, DatasourceType } from "../types";
+import { getMasterPassword } from "../library/password.js";
+import { addVault as requestAddVault, getCurrentVaults } from "../client/adapter.js";
+import { AddVaultPayload, ArgVAdd, DatasourceType } from "../types.js";
 
 export interface AddVaultAnswers {
     initialise?: boolean;
@@ -32,63 +32,62 @@ async function addVault(argv: ArgVAdd) {
         throw new Error(`Invalid vault name: ${argv.name} (should match: ${VAULT_NAME_REXP.toString()})`);
     }
     const currentSources = await getCurrentVaults();
-    // Build prompt
-    const prompts = [];
-    prompts.push({
-        type: "list",
-        name: "type",
-        message: "Which vault type?",
-        choices: [
-            { name: "File", value: DatasourceType.File }
-        ],
-        default: DEFAULT_VAULT_TYPE,
-        when: () => !argv.type
-    });
-    prompts.push({
-        type: "input",
-        name: "path",
-        message: "Absolute vault path",
-        validate: (value: string) => {
-            if (!/^\//.test(value)) {
-                return "Paths must be absolute (begin with a /)";
-            }
-            return true;
+    // Prompt (inquirer 10+ calls the old "list" prompt "select")
+    const results = (await inquirer.prompt([
+        {
+            type: "select",
+            name: "type",
+            message: "Which vault type?",
+            choices: [
+                { name: "File", value: DatasourceType.File }
+            ],
+            default: DEFAULT_VAULT_TYPE,
+            when: () => !argv.type
         },
-        when: (answers: AddVaultAnswers) =>
-            answers.type === DatasourceType.File &&
-            !initialFilePath,
-        filter: (value: string) => /\.bcup$/i.test(value) ? value : `${value}.bcup`
-    });
-    prompts.push({
-        type: "input",
-        name: "name",
-        message: "Vault name ([a-z0-9_])",
-        validate: (value: string) => {
-            if (!VAULT_NAME_REXP.test(value)) {
-                return "Invalid vault name";
-            } else if (currentSources.find(source => source.name === value)) {
-                return "Vault name already in use";
-            }
-            return true;
+        {
+            type: "input",
+            name: "path",
+            message: "Absolute vault path",
+            validate: (value: string) => {
+                if (!/^\//.test(value)) {
+                    return "Paths must be absolute (begin with a /)";
+                }
+                return true;
+            },
+            when: (answers: Partial<AddVaultAnswers>) =>
+                answers.type === DatasourceType.File &&
+                !initialFilePath,
+            filter: (value: string) => /\.bcup$/i.test(value) ? value : `${value}.bcup`
         },
-        when: () => !argv.name
-    });
-    prompts.push({
-        type: "confirm",
-        name: "initialise",
-        message: "Create new vault?",
-        default: false,
-        when: (answers: AddVaultAnswers) => answers.type !== DatasourceType.MyButtercup
-    });
-    // Prompt
-    const results: AddVaultAnswers = await inquirer.prompt(prompts);
+        {
+            type: "input",
+            name: "name",
+            message: "Vault name ([a-z0-9_])",
+            validate: (value: string) => {
+                if (!VAULT_NAME_REXP.test(value)) {
+                    return "Invalid vault name";
+                } else if (currentSources.find(source => source.name === value)) {
+                    return "Vault name already in use";
+                }
+                return true;
+            },
+            when: () => !argv.name
+        },
+        {
+            type: "confirm",
+            name: "initialise",
+            message: "Create new vault?",
+            default: false,
+            when: (answers: Partial<AddVaultAnswers>) => answers.type !== DatasourceType.MyButtercup
+        }
+    ])) as AddVaultAnswers;
     // Get Password
     const masterPassword = await getMasterPassword();
     // Create payload
     const payload: AddVaultPayload = {
         initialise: results.initialise,
         masterPassword,
-        name: argv.name || results.name,
+        name: (argv.name || results.name) as string,
         path: initialFilePath || results.path || null,
         type: results.type || DEFAULT_VAULT_TYPE
     };

@@ -1,7 +1,7 @@
-import { launchDaemon } from "../client/launch";
-import { sendMessage } from "../client/request";
-import { getKeys } from "../library/keys";
-import { ArgVRemove, DaemonCommand, DaemonResponseStatus, RemoveSourcesPayload, RemoveSourcesResponse } from "../types";
+import { launchDaemon } from "../client/launch.js";
+import { sendMessage } from "../client/request.js";
+import { getKeys } from "../library/keys.js";
+import { ArgVRemove, DaemonCommand, DaemonResponseStatus, RemoveSourcesPayload, RemoveSourcesResponse } from "../types.js";
 
 export async function remove(argv: ArgVRemove) {
     const [type] = argv._;

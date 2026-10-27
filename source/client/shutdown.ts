@@ -1,6 +1,6 @@
-import { daemonRunning, sendMessage } from "./request";
-import { getKeys } from "../library/keys";
-import { DaemonCommand } from "../types";
+import { daemonRunning, sendMessage } from "./request.js";
+import { getKeys } from "../library/keys.js";
+import { DaemonCommand } from "../types.js";
 
 export async function shutdown() {
     const running = await daemonRunning();

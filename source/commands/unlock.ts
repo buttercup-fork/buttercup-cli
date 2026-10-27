@@ -1,8 +1,8 @@
-import { launchDaemon } from "../client/launch";
-import { sendMessage } from "../client/request";
-import { getKeys } from "../library/keys";
-import { getMasterPassword } from "../library/password";
-import { ArgVUnlock, DaemonCommand, DaemonResponseStatus, UnlockSourcePayload, UnlockSourceResponse, UUID } from "../types";
+import { launchDaemon } from "../client/launch.js";
+import { sendMessage } from "../client/request.js";
+import { getKeys } from "../library/keys.js";
+import { getMasterPassword } from "../library/password.js";
+import { ArgVUnlock, DaemonCommand, DaemonResponseStatus, UnlockSourcePayload, UnlockSourceResponse, UUID } from "../types.js";
 
 async function execute(payload: UnlockSourcePayload): Promise<UnlockSourceResponse> {
     const keys = await getKeys();
