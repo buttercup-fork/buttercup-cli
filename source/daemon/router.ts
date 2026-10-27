@@ -45,6 +45,15 @@ export async function handleCommand(req: Request, res: Response) {
     }
     const keys = await getKeys();
     const encrypted = await encryptContent(JSON.stringify(resp), keys);
+    // Stop only once the shutdown reply is out. A timer started before the reply was
+    // encrypted could fire while the connection was still busy; close() then left it
+    // open and the daemon kept answering on it (seen on the slower CI runner).
+    if (payload?.type === DaemonCommand.Shutdown && resp.status === DaemonResponseStatus.OK) {
+        res.once("finish", () => {
+            stopTimer();
+            stopDaemon();
+        });
+    }
     res
         .status(200)
         .set("Content-Type", "text/plain")
@@ -152,10 +161,7 @@ async function routeCommand(request: DaemonRequest): Promise<DaemonResponse> {
             };
         }
         case DaemonCommand.Shutdown:
-            setTimeout(() => {
-                stopDaemon();
-                stopTimer();
-            }, 250);
+            // handleCommand stops the daemon once this reply is sent
             return {
                 status: DaemonResponseStatus.OK
             };

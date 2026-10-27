@@ -33,4 +33,6 @@ export async function startDaemon() {
 export async function stopDaemon() {
     console.log("Stopping daemon");
     __server?.close();
+    // close() keeps open keep-alive connections, and the daemon would answer on them
+    __server?.closeAllConnections();
 }
