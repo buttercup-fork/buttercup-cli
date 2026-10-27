@@ -3,7 +3,7 @@
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import {
     authHeaders,
@@ -77,13 +77,18 @@ describe("daemon protocol", () => {
         assert.equal(source.index, 0);
     });
 
-    test("returns the vault's groups by index and by name", async () => {
-        for (const payload of [{ index: 0 }, { vault: "work" }, { id: sourceID }]) {
-            const reply = await send("vault-contents", payload);
-            assert.equal(reply.status, "ok", reply.error);
-            const titles = reply.payload.vault.groups.map((group) => group.title).sort();
-            assert.deepEqual(titles, ["General", "Trash"]);
-        }
+    test("returns the vault's tree by id (3a: list-tree)", async () => {
+        const reply = await send("list-tree", { id: sourceID });
+        assert.equal(reply.status, "ok", reply.error);
+        assert.equal(reply.payload.vault.id, sourceID);
+        assert.equal(reply.payload.group, null);
+        assert.deepEqual(reply.payload.groups.map((group) => group.title).sort(), ["General", "Trash"]);
+    });
+
+    test("no longer has vault-contents, which sent the whole vault with every secret (3a)", async () => {
+        const reply = await send("vault-contents", { id: sourceID });
+        assert.equal(reply.status, "error");
+        assert.match(reply.error, /Invalid command/);
     });
 
     test("locks all vaults", async () => {
@@ -94,31 +99,27 @@ describe("daemon protocol", () => {
         assert.equal(list.payload.sources[0].status, "locked");
     });
 
-    test("refuses contents of a locked vault", async () => {
-        const reply = await send("vault-contents", { index: 0 });
+    test("refuses the tree of a locked vault, with code locked", async () => {
+        const reply = await send("list-tree", { id: sourceID });
         assert.equal(reply.status, "error");
-        assert.match(reply.error, /not unlocked/);
+        assert.equal(reply.code, "locked");
+        assert.match(reply.error, /locked/);
     });
 
     test("refuses a wrong password, then unlocks with the right one", async () => {
         const wrong = await send("unlock-source", { id: sourceID, masterPassword: "wrong" });
         assert.equal(wrong.status, "error");
-        const right = await send("unlock-source", { index: 0, masterPassword: PASSWORD });
+        const right = await send("unlock-source", { id: sourceID, masterPassword: PASSWORD });
         assert.equal(right.status, "ok", right.error);
         assert.equal(right.payload.vault.status, "unlocked");
     });
 
-    test("locks one vault by id and by index (B-700)", async () => {
+    test("locks one vault by id (B-700)", async () => {
         const status = async () => (await send("list-sources", { locked: true, unlocked: true })).payload.sources[0].status;
         const byID = await send("lock-sources", { id: sourceID });
         assert.equal(byID.status, "ok", byID.error);
         assert.deepEqual(byID.payload.lockedIDs, [sourceID]);
-        assert.equal(await status(), "locked", "lock --id left the vault unlocked");
-        const unlocked = await send("unlock-source", { id: sourceID, masterPassword: PASSWORD });
-        assert.equal(unlocked.status, "ok", unlocked.error);
-        const byIndex = await send("lock-sources", { index: 0 });
-        assert.equal(byIndex.status, "ok", byIndex.error);
-        assert.equal(await status(), "locked", "lock --index left the vault unlocked");
+        assert.equal(await status(), "locked", "lock by id left the vault unlocked");
     });
 
     test("keeps the vault across a daemon restart (locked, then unlockable)", async () => {
@@ -152,8 +153,41 @@ describe("daemon protocol", () => {
             type: "file"
         });
         assert.equal(reply.status, "ok", reply.error);
-        const contents = await send("vault-contents", { vault: "again" });
+        const contents = await send("list-tree", { id: reply.payload.sourceID });
         assert.equal(contents.status, "ok", contents.error);
+    });
+
+    test("add-vault: creating over an existing file is refused (code exists), the file untouched (3a)", async () => {
+        const before = readFileSync(VAULT_PATH);
+        const reply = await send("add-vault", {
+            initialise: true,
+            masterPassword: "another password",
+            name: "clobber",
+            path: VAULT_PATH,
+            type: "file"
+        });
+        assert.equal(reply.status, "error");
+        assert.equal(reply.code, "exists");
+        assert.deepEqual(readFileSync(VAULT_PATH), before, "vault file changed");
+    });
+
+    test("add-vault: a missing file without initialise is code not_found; a taken name is code exists (3a)", async () => {
+        const missing = await send("add-vault", {
+            initialise: false,
+            masterPassword: PASSWORD,
+            name: "missing",
+            path: path.join(home.home, "missing.bcup"),
+            type: "file"
+        });
+        assert.equal(missing.code, "not_found", missing.error);
+        const taken = await send("add-vault", {
+            initialise: false,
+            masterPassword: PASSWORD,
+            name: "again",
+            path: VAULT_PATH,
+            type: "file"
+        });
+        assert.equal(taken.code, "exists", taken.error);
     });
 
     test("does not create a vault in a folder that does not exist", async () => {
@@ -182,20 +216,16 @@ describe("daemon protocol", () => {
         const id = randomUUID();
         const cases = [
             ["unlock-source", { id, masterPassword: PASSWORD }],
-            ["unlock-source", { index: 99, masterPassword: PASSWORD }],
-            ["vault-contents", { id }],
-            ["vault-contents", { index: 99 }],
-            ["vault-contents", { vault: "no such vault" }],
+            ["list-tree", { id }],
             ["lock-sources", { id }],
-            ["lock-sources", { index: 99 }],
-            ["remove-sources", { id }],
-            ["remove-sources", { index: 99 }]
+            ["remove-sources", { id }]
         ];
         for (const [type, payload] of cases) {
             const reply = await send(type, payload);
             const label = `${type} ${JSON.stringify(payload)}`;
             assert.equal(reply.status, "error", `${label} answered ${reply.status}`);
-            assert.match(reply.error, /^No vault (with id|at index|named) /, `${label}: ${reply.error}`);
+            assert.equal(reply.code, "not_found", `${label}: code ${reply.code}`);
+            assert.match(reply.error, /^No vault with id /, `${label}: ${reply.error}`);
         }
         const list = await send("list-sources", { locked: true, unlocked: true });
         assert.deepEqual(list.payload.sources.map((source) => source.name), ["again"]);

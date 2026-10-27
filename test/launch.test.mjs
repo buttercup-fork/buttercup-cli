@@ -25,9 +25,9 @@ describe("the cli starts its own daemon", () => {
     });
 
     test("starts it in the user's home and uses it", async () => {
-        const { code, stdout, stderr } = await runCli(["list", "vaults", "--output", "json"], home.env);
+        const { code, stdout, stderr } = await runCli(["vault", "list", "--json"], home.env);
         assert.equal(code, 0, stdout + stderr);
-        assert.deepEqual(JSON.parse(stdout), []);
+        assert.deepEqual(JSON.parse(stdout), { version: 1, vaults: [] });
         assert.ok(readDaemonFile(home), `no daemon.json in the test home (${home.daemonFile})`);
     });
 
@@ -39,10 +39,10 @@ describe("the cli starts its own daemon", () => {
         assert.equal(existsSync(path.join(home.configDir, "daemon.bcupkp")), false, "daemon.bcupkp written");
     });
 
-    test("bcup shutdown stops it and daemon.json goes", async () => {
+    test("bcup daemon stop stops it and daemon.json goes", async () => {
         const info = readDaemonFile(home);
         assert.ok(info, `no ${home.daemonFile}`);
-        const { code, stdout } = await runCli(["shutdown"], home.env);
+        const { code, stdout } = await runCli(["daemon", "stop"], home.env);
         assert.equal(code, 0, stdout);
         await waitFor(async () => !pidAlive(info.pid), 5000, "daemon to exit");
         assert.equal(existsSync(home.daemonFile), false, "daemon.json left behind");
@@ -84,11 +84,11 @@ describe("a stale daemon.json pointing at someone else's server", () => {
     });
 
     test("sends it no command, then starts and uses a real daemon", async () => {
-        const { code, stdout, stderr } = await runCli(["list", "vaults", "--output", "json"], home.env);
+        const { code, stdout, stderr } = await runCli(["vault", "list", "--json"], home.env);
         const commands = requests.filter((item) => item.method !== "GET" || item.body.length > 0);
         assert.deepEqual(commands, [], "sent a command to a server that gave no proof");
         assert.equal(code, 0, stdout + stderr);
-        assert.deepEqual(JSON.parse(stdout), []);
+        assert.deepEqual(JSON.parse(stdout), { version: 1, vaults: [] });
         const info = readDaemonFile(home);
         assert.notEqual(info?.port, fakePort, "daemon.json still points at the fake");
         assert.notEqual(info?.pid, process.pid);

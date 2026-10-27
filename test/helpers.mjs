@@ -194,6 +194,35 @@ export async function startDaemon(home, ttlMs = 60000) {
     };
 }
 
+/**
+ * Write a vault file with core directly (no cli command creates entries yet):
+ * groups "Email" (entry "GitHub" with username, password, URL, notes and an OTP URI),
+ * and two root groups both titled "Dup". Returns the secret values for leak checks.
+ */
+export async function makeFixtureVault(filename, password) {
+    const { Credentials, FileDatasource, Vault, init } = await import("buttercup");
+    init();
+    const secrets = {
+        password: "fixture-secret-password-7Q2",
+        notes: "fixture secret note 9XK",
+        otp: "otpauth://totp/GitHub:octo?secret=JBSWY3DPEHPK3PXP&issuer=GitHub"
+    };
+    const vault = Vault.createWithDefaults();
+    const email = vault.createGroup("Email");
+    email
+        .createEntry("GitHub")
+        .setProperty("username", "octo")
+        .setProperty("password", secrets.password)
+        .setProperty("URL", "https://github.com")
+        .setProperty("notes", secrets.notes)
+        .setProperty("otp", secrets.otp);
+    const dupA = vault.createGroup("Dup");
+    const dupB = vault.createGroup("Dup");
+    const datasource = new FileDatasource(Credentials.fromDatasource({ type: "file", path: filename }, password));
+    await datasource.save(vault.format.history, Credentials.fromPassword(password));
+    return { secrets, emailID: email.id, githubID: email.getEntries()[0].id, dupIDs: [dupA.id, dupB.id] };
+}
+
 /** Stop a daemon the cli started itself, found through daemon.json */
 export async function stopDaemonFromFile(home) {
     const info = readDaemonFile(home);
@@ -211,13 +240,20 @@ export async function stopDaemonFromFile(home) {
     }
 }
 
-/** Run the cli with the test home; resolves { code, stdout, stderr } */
-export function runCli(args, env, timeoutMs = 20000) {
+/**
+ * Run the cli with the test home; resolves { code, stdout, stderr }.
+ * options: { input } is written to stdin (otherwise stdin is empty and closed), { cwd }.
+ */
+export function runCli(args, env, options = {}) {
+    const { input = null, cwd = undefined, timeoutMs = 20000 } = typeof options === "number" ? { timeoutMs: options } : options;
     return new Promise((resolve, reject) => {
         const proc = spawn(process.execPath, [ENTRY, ...args], {
+            cwd,
             env: { ...env, FORCE_COLOR: "0", NO_COLOR: "1" },
-            stdio: ["ignore", "pipe", "pipe"]
+            stdio: ["pipe", "pipe", "pipe"]
         });
+        proc.stdin.on("error", () => {});
+        proc.stdin.end(input ?? "");
         let stdout = "",
             stderr = "";
         proc.stdout.on("data", (chunk) => (stdout += chunk));
