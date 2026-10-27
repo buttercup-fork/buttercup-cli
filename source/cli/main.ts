@@ -1,0 +1,142 @@
+import { ParseArgsConfig, parseArgs } from "node:util";
+import boxen from "boxen";
+import chalk from "chalk";
+import { CliError, usageError } from "./errors.js";
+import * as commands from "./commands.js";
+import { Context, Values } from "./commands.js";
+import { getPackageInfo } from "../library/package.js";
+import { ErrorCode } from "../types.js";
+
+type Options = NonNullable<ParseArgsConfig["options"]>;
+
+interface Command {
+    options: Options;
+    /** Fewest and most positional arguments */
+    positionals: [number, number];
+    run: (ctx: Context, positionals: Array<string>, values: Values) => Promise<void>;
+}
+
+const GLOBAL_OPTIONS: Options = {
+    help: { type: "boolean", short: "h" },
+    json: { type: "boolean" },
+    verbose: { type: "boolean" },
+    version: { type: "boolean", short: "v" }
+};
+
+const PASSWORD_STDIN: Options = { "password-stdin": { type: "boolean" } };
+
+const COMMANDS: Record<string, Command> = {
+    status: { options: {}, positionals: [0, 0], run: ctx => commands.status(ctx) },
+    list: { options: {}, positionals: [0, 1], run: commands.list },
+    unlock: { options: PASSWORD_STDIN, positionals: [0, 1], run: commands.unlock },
+    lock: { options: { all: { type: "boolean" } }, positionals: [0, 1], run: commands.lock },
+    "vault add": {
+        options: { ...PASSWORD_STDIN, create: { type: "boolean" }, name: { type: "string" } },
+        positionals: [1, 1],
+        run: commands.vaultAdd
+    },
+    "vault list": { options: {}, positionals: [0, 0], run: ctx => commands.vaultList(ctx) },
+    "vault remove": { options: {}, positionals: [1, 1], run: commands.vaultRemove },
+    "daemon stop": { options: {}, positionals: [0, 0], run: ctx => commands.daemonStop(ctx) },
+    help: { options: {}, positionals: [0, Infinity], run: async () => console.log(usage()) }
+};
+
+/** Commands with a second word */
+const GROUPS = new Set(["vault", "daemon"]);
+
+export function usage(): string {
+    return [
+        "Usage: bcup <command> [options]",
+        "",
+        "Buttercup vaults on the command line. A background daemon that only you can reach",
+        "keeps vaults open, and stops after a while without use (10 minutes by default).",
+        "",
+        "Commands:",
+        "  status                      The daemon and your vaults",
+        "  list [vault/group/...]      Groups and entries, without secrets",
+        "  unlock [vault]              Unlock a vault",
+        "  lock [vault] | --all        Lock a vault, or every vault",
+        "  vault add <file>            Add a vault file (--create makes a new one; --name)",
+        "  vault list                  List your vaults",
+        "  vault remove <vault>        Forget a vault (the file stays)",
+        "  daemon stop                 Stop the daemon",
+        "  help                        This text",
+        "",
+        "Options:",
+        "  --json                      Machine-readable output: { \"version\": 1, ... }",
+        "  --password-stdin            Read the master password from stdin (never pass it as an argument)",
+        "  -h, --help                  This text",
+        "  -v, --version               The version",
+        "  --verbose                   Error details",
+        "",
+        "The vault part of a path can be left out when you have one vault.",
+        "Exit codes: 0 ok, 1 error, 2 usage, 3 not found, 4 locked, 5 ambiguous."
+    ].join("\n");
+}
+
+function parse(args: Array<string>, options: Options) {
+    try {
+        return parseArgs({ args, options: { ...GLOBAL_OPTIONS, ...options }, allowPositionals: true, strict: true });
+    } catch (err) {
+        throw usageError((err as Error).message);
+    }
+}
+
+async function welcome(ctx: Context) {
+    console.log("");
+    console.log(boxen(chalk.bold.green(" Buttercup "), { padding: 0, borderStyle: "singleDouble" }));
+    console.log("");
+    await commands.status(ctx);
+    console.log("");
+    console.log(`Run ${chalk.bold("bcup help")} to see the commands.`);
+}
+
+async function run(args: Array<string>, ctx: Context): Promise<void> {
+    const first = args.findIndex(arg => !arg.startsWith("-"));
+    if (first === -1) {
+        const { values } = parse(args, {});
+        ctx.json = values.json === true;
+        if (values.version) return console.log(getPackageInfo().version);
+        if (values.help) return console.log(usage());
+        if (ctx.json) return commands.status(ctx);
+        return welcome(ctx);
+    }
+    let name = args[first];
+    let rest = [...args.slice(0, first), ...args.slice(first + 1)];
+    if (GROUPS.has(name)) {
+        const second = rest.findIndex((arg, index) => index >= first && !arg.startsWith("-"));
+        if (second !== -1) {
+            name = `${name} ${rest[second]}`;
+            rest = [...rest.slice(0, second), ...rest.slice(second + 1)];
+        }
+    }
+    const command = COMMANDS[name];
+    if (!command) throw usageError(`Unknown command: ${name}`, true);
+    const { values, positionals } = parse(rest, command.options);
+    ctx.json = values.json === true;
+    if (values.help) return console.log(usage());
+    const [min, max] = command.positionals;
+    if (positionals.length < min || positionals.length > max) {
+        throw usageError(`Wrong number of arguments for bcup ${name} (see bcup help)`);
+    }
+    await command.run(ctx, positionals, values as Values);
+}
+
+/** Runs the cli; resolves the exit code */
+export async function main(args: Array<string>): Promise<number> {
+    const ctx: Context = { json: args.includes("--json") };
+    try {
+        await run(args, ctx);
+        return 0;
+    } catch (err) {
+        const error = err instanceof CliError ? err : new CliError(ErrorCode.Error, (err as Error).message);
+        if (ctx.json) {
+            console.log(JSON.stringify({ version: 1, error: { code: error.code, message: error.message } }, undefined, 2));
+        } else {
+            console.error(`bcup: ${error.message}`);
+            if (error.showUsage) console.error(`\n${usage()}`);
+            if (args.includes("--verbose") && !(err instanceof CliError)) console.error((err as Error).stack);
+        }
+        return error.exitCode;
+    }
+}

@@ -1,37 +1,81 @@
+import { stat } from "node:fs/promises";
 import path from "node:path";
 import {
     Credentials,
-    VaultFacade,
+    Entry,
+    Group,
     VaultSource,
     VaultSourceStatus,
     VaultManager,
-    createVaultFacade,
     init
 } from "buttercup";
 import { FileStorageInterface } from "./FileStorageInterface.js";
 import { ensurePrivateConfigDirectory } from "../../library/daemonFile.js";
-import { AddVaultPayload, DatasourceType, UUID, VaultDescription } from "../../types.js";
+import {
+    AddVaultPayload,
+    DatasourceType,
+    EntrySummary,
+    ErrorCode,
+    GroupTree,
+    ListTreeResponse,
+    UUID,
+    VaultDescription
+} from "../../types.js";
 
 let __vaultManager: VaultManager;
 
 export const initialise = init;
 
-/** A vault id, index or name that matches nothing; its message goes to the cli as is */
-export class VaultNotFoundError extends Error {}
+/** A failure the cli should see with its code and message as they are */
+export class DaemonError extends Error {
+    code: ErrorCode;
 
-export interface SourceTarget {
-    id?: UUID;
-    index?: number;
-    vault?: string;
+    constructor(code: ErrorCode, message: string) {
+        super(message);
+        this.code = code;
+    }
+}
+
+const notFound = (id: UUID) => new DaemonError(ErrorCode.NotFound, `No vault with id ${id}`);
+
+async function fileExists(filename: string): Promise<boolean> {
+    try {
+        await stat(filename);
+        return true;
+    } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
+        throw err;
+    }
 }
 
 export async function addVault(payload: AddVaultPayload): Promise<VaultSource> {
     const { type, masterPassword, name, initialise } = payload;
     if (type !== DatasourceType.File) {
-        throw new Error(`Invalid datasource type: ${type}`);
+        throw new DaemonError(ErrorCode.Usage, `Invalid datasource type: ${type}`);
+    }
+    if (typeof name !== "string" || name.trim() === "" || name.includes("/")) {
+        throw new DaemonError(ErrorCode.Usage, "A vault name must not be empty or contain '/'");
+    }
+    const filename = payload.path;
+    if (typeof filename !== "string" || !path.isAbsolute(filename)) {
+        throw new DaemonError(ErrorCode.Usage, "A vault path must be absolute");
+    }
+    if (typeof masterPassword !== "string" || masterPassword.length === 0) {
+        throw new DaemonError(ErrorCode.Usage, "No password provided");
     }
     const manager = await getVaultManager();
-    const creds = Credentials.fromDatasource({ type, path: payload.path }, masterPassword);
+    if (manager.sources.some(source => source.name === name)) {
+        throw new DaemonError(ErrorCode.Exists, `A vault named ${name} already exists`);
+    }
+    // B-706: creating a vault must never replace an existing file
+    const exists = await fileExists(filename);
+    if (initialise && exists) {
+        throw new DaemonError(ErrorCode.Exists, `A file already exists at ${filename}: leave out --create to add it`);
+    }
+    if (!initialise && !exists) {
+        throw new DaemonError(ErrorCode.NotFound, `No vault file at ${filename}: use --create to make one`);
+    }
+    const creds = Credentials.fromDatasource({ type, path: filename }, masterPassword);
     const credStr = await creds.toSecureString();
     const source = new VaultSource(name, type, credStr);
     await manager.addSource(source);
@@ -45,36 +89,15 @@ export async function addVault(payload: AddVaultPayload): Promise<VaultSource> {
     return source;
 }
 
-/**
- * The vault a target names, by id, then index, then name. Null when the target names
- * none; throws VaultNotFoundError when it names one that does not exist (B-702).
- */
-export async function findSource(target: SourceTarget): Promise<VaultSource | null> {
+/** The vault with this id; throws not_found (B-702) */
+export async function getSource(id: UUID | undefined): Promise<VaultSource> {
+    if (typeof id !== "string" || id.length === 0) {
+        throw new DaemonError(ErrorCode.Usage, "No vault id given");
+    }
     const manager = await getVaultManager();
-    const { id, index, vault } = target;
-    if (typeof id === "string" && id.length > 0) {
-        const source = manager.getSourceForID(id);
-        if (!source) throw new VaultNotFoundError(`No vault with id ${id}`);
-        return source;
-    }
-    if (typeof index === "number" && Number.isInteger(index) && index >= 0) {
-        const source = manager.sources[index];
-        if (!source) throw new VaultNotFoundError(`No vault at index ${index}`);
-        return source;
-    }
-    if (typeof vault === "string" && vault.length > 0) {
-        const source = manager.sources.find(src => src.name === vault);
-        if (!source) throw new VaultNotFoundError(`No vault named ${vault}`);
-        return source;
-    }
-    return null;
-}
-
-export async function getVaultFacade(source: VaultSource): Promise<VaultFacade> {
-    if (source.status !== VaultSourceStatus.Unlocked) {
-        throw new Error(`Source not unlocked: ${source.id}`);
-    }
-    return createVaultFacade(source.vault);
+    const source = manager.getSourceForID(id);
+    if (!source) throw notFound(id);
+    return source;
 }
 
 export async function getVaultManager(): Promise<VaultManager> {
@@ -101,20 +124,14 @@ export async function lockAllVaults(): Promise<Array<VaultDescription>> {
     return unlocked.map((source: VaultSource) => sourceToDescription(source, manager.sources));
 }
 
-/** Lock the given vaults (B-700: this used to only list them); a locked vault stays as it is */
-export async function lockVaults(ids: Array<UUID>): Promise<Array<VaultDescription>> {
+/** Lock one vault (B-700); a locked vault stays as it is */
+export async function lockVault(id: UUID): Promise<VaultDescription> {
     const manager = await getVaultManager();
-    const targets = ids.map(id => {
-        const source = manager.getSourceForID(id);
-        if (!source) throw new VaultNotFoundError(`No vault with id ${id}`);
-        return source;
-    });
-    await Promise.all(
-        targets
-            .filter(source => source.status === VaultSourceStatus.Unlocked)
-            .map(source => source.lock())
-    );
-    return targets.map((source: VaultSource) => sourceToDescription(source, manager.sources));
+    const source = await getSource(id);
+    if (source.status === VaultSourceStatus.Unlocked) {
+        await source.lock();
+    }
+    return sourceToDescription(source, manager.sources);
 }
 
 export async function removeAllVaults(): Promise<Array<VaultDescription>> {
@@ -128,8 +145,7 @@ export async function removeAllVaults(): Promise<Array<VaultDescription>> {
 
 export async function removeVault(id: UUID): Promise<VaultDescription> {
     const manager = await getVaultManager();
-    const source = manager.getSourceForID(id);
-    if (!source) throw new VaultNotFoundError(`No vault with id ${id}`);
+    const source = await getSource(id);
     const desc = sourceToDescription(source, manager.sources);
     await manager.removeSource(id);
     return desc;
@@ -148,14 +164,67 @@ function sourceToDescription(source: VaultSource, sources: Array<VaultSource>): 
 
 export async function unlockVault(id: UUID, masterPassword: string | null): Promise<VaultDescription> {
     if (!masterPassword) {
-        throw new Error("Cannot unlock: No password provided");
+        throw new DaemonError(ErrorCode.Usage, "Cannot unlock: No password provided");
     }
     const manager = await getVaultManager();
-    const source = manager.getSourceForID(id);
-    if (!source) throw new VaultNotFoundError(`No vault with id ${id}`);
+    const source = await getSource(id);
     if (source.status === VaultSourceStatus.Unlocked) {
-        throw new Error(`Vault is already unlocked: ${id}`);
+        throw new DaemonError(ErrorCode.Error, `Vault is already unlocked: ${source.name}`);
     }
     await source.unlock(Credentials.fromPassword(masterPassword));
     return sourceToDescription(source, manager.sources);
+}
+
+/** Only these entry fields leave the daemon for list and search (C-058) */
+function summariseEntry(entry: Entry): EntrySummary {
+    return {
+        id: entry.id,
+        title: entry.getProperty("title") ?? "",
+        type: entry.getAttribute(Entry.Attributes.FacadeType) ?? "login",
+        username: entry.getProperty("username") ?? null,
+        url: entry.getProperty("URL") ?? entry.getProperty("url") ?? null
+    };
+}
+
+function groupTree(group: Group): GroupTree {
+    return {
+        id: group.id,
+        title: group.getTitle(),
+        groups: group.getGroups().map(groupTree),
+        entries: group.getEntries().map(summariseEntry)
+    };
+}
+
+/** The tree under a group path (titles from the root), with no secret values */
+export async function listTree(id: UUID, groupPath: Array<string> = []): Promise<ListTreeResponse> {
+    const source = await getSource(id);
+    if (source.status !== VaultSourceStatus.Unlocked) {
+        throw new DaemonError(ErrorCode.Locked, `Vault is locked: ${source.name}`);
+    }
+    const vault = source.vault!;
+    let group: Group | null = null;
+    let children: Array<Group> = vault.getGroups();
+    const walked: Array<string> = [];
+    for (const title of groupPath) {
+        walked.push(title);
+        const matches = children.filter(child => child.getTitle() === title);
+        const where = `${source.name}/${walked.join("/")}`;
+        if (matches.length === 0) {
+            throw new DaemonError(ErrorCode.NotFound, `No group ${where}`);
+        }
+        if (matches.length > 1) {
+            throw new DaemonError(
+                ErrorCode.Ambiguous,
+                `Several groups match ${where}: ${matches.map(match => match.id).join(", ")}`
+            );
+        }
+        group = matches[0];
+        children = group.getGroups();
+    }
+    return {
+        vault: { id: source.id, name: source.name },
+        group: group ? { id: group.id, title: group.getTitle() } : null,
+        groups: children.map(groupTree),
+        entries: group ? group.getEntries().map(summariseEntry) : []
+    };
 }

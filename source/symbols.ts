@@ -13,4 +13,3 @@ export const DAEMON_PROOF_HEADER = "x-bcup-proof";
 export const DAEMON_PROBE_TIMEOUT = 2000;
 /** A command: unlocking or creating a vault derives keys, so allow time */
 export const DAEMON_REQUEST_TIMEOUT = 30000;
-export const TREE_INDENT_SPACES = 2;
