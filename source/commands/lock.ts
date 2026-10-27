@@ -1,14 +1,12 @@
 import { launchDaemon } from "../client/launch.js";
 import { sendMessage } from "../client/request.js";
-import { getKeys } from "../library/keys.js";
 import { ArgVLock, DaemonCommand, DaemonResponseStatus, LockSourcesPayload, LockSourcesResponse, UUID } from "../types.js";
 
 async function execute(payload: LockSourcesPayload): Promise<LockSourcesResponse> {
-    const keys = await getKeys();
     const response = await sendMessage({
         type: DaemonCommand.LockSources,
         payload
-    }, keys);
+    });
     if (response.status !== DaemonResponseStatus.OK) {
         throw new Error(`Failed locking vaults: ${response.error || "Unknown error"}`);
     }

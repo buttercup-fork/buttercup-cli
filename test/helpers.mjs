@@ -13,22 +13,18 @@
 //   tell the daemon from whatever else holds the port before it sends anything secret.
 // - POST / takes JSON { type, payload } and answers JSON; bodies over 1 MiB get 413.
 // - Shutdown and TTL expiry delete daemon.json.
-//
-// LEGACY: the step 1 build (RSA + iocane messages on the fixed port 51020) still has
-// dist/library/keys.js. The helpers speak its protocol so that the new tests fail on
-// their own assertions there, not in setup. Delete with the old protocol.
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHmac } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { request } from "node:http";
 import { networkInterfaces, tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const ENTRY = path.join(ROOT, "dist", "index.js");
-export const LEGACY_PORT = 51020;
-export const LEGACY = existsSync(path.join(ROOT, "dist", "library", "keys.js"));
+/** The fixed port up to step 1 (inside Windows' dynamic range, B-704) */
+export const OLD_FIXED_PORT = 51020;
 export const PROOF_PREFIX = "bcup-cli-daemon-proof:";
 export const MAX_BODY = 1024 * 1024;
 
@@ -42,7 +38,9 @@ export function useTempHome() {
         XDG_CONFIG_HOME: path.join(home, ".config"),
         SystemRoot: process.env.SystemRoot ?? ""
     };
-    pointProcessAt(env);
+    process.env.HOME = env.HOME;
+    process.env.USERPROFILE = env.USERPROFILE;
+    process.env.XDG_CONFIG_HOME = env.XDG_CONFIG_HOME;
     const configDir = path.join(home, ".buttercup", "cli");
     return {
         home,
@@ -51,12 +49,6 @@ export function useTempHome() {
         daemonFile: path.join(configDir, "daemon.json"),
         cleanup: () => rmSync(home, { recursive: true, force: true })
     };
-}
-
-function pointProcessAt(env) {
-    process.env.HOME = env.HOME;
-    process.env.USERPROFILE = env.USERPROFILE;
-    process.env.XDG_CONFIG_HOME = env.XDG_CONFIG_HOME;
 }
 
 /** daemon.json as an object, or null when missing or unreadable */
@@ -69,7 +61,7 @@ export function readDaemonFile(home) {
 }
 
 export function daemonPort(home) {
-    return LEGACY ? LEGACY_PORT : readDaemonFile(home)?.port;
+    return readDaemonFile(home)?.port;
 }
 
 export function daemonToken(home) {
@@ -120,12 +112,6 @@ export function rawRequest({ host = "127.0.0.1", port, method = "GET", urlPath =
 /** Send a daemon command; resolves the daemon's { status, payload?, error? } */
 export async function send(home, type, payload) {
     const message = payload === undefined ? { type } : { type, payload };
-    if (LEGACY) {
-        pointProcessAt(home.env);
-        const { getKeys } = await import(pathToFileURL(path.join(ROOT, "dist", "library", "keys.js")).href);
-        const { sendMessage } = await import(pathToFileURL(path.join(ROOT, "dist", "client", "request.js")).href);
-        return sendMessage(message, await getKeys());
-    }
     const reply = await rawRequest({
         port: daemonPort(home),
         method: "POST",
@@ -160,17 +146,6 @@ export function pidAlive(pid) {
 /** Start the daemon as `bcup --daemon` would run it, with the test home */
 export async function startDaemon(home, ttlMs = 60000) {
     const env = { ...home.env, TTL: `${ttlMs}` };
-    if (LEGACY) {
-        if ((await rawRequest({ port: LEGACY_PORT })).status !== 0) {
-            throw new Error(`Port ${LEGACY_PORT} is in use: stop the running bcup daemon first`);
-        }
-        pointProcessAt(home.env);
-        const { generateKeyPair, storeKeys } = await import(pathToFileURL(path.join(ROOT, "dist", "library", "keys.js")).href);
-        const keyPair = await generateKeyPair();
-        await storeKeys(keyPair);
-        env.PUBLIC_KEY = keyPair.public;
-        env.PRIVATE_KEY = keyPair.private;
-    }
     const proc = spawn(process.execPath, [ENTRY, "--daemon"], { env, stdio: ["ignore", "pipe", "pipe"] });
     let output = "";
     proc.stdout.on("data", (chunk) => (output += chunk));
@@ -179,7 +154,6 @@ export async function startDaemon(home, ttlMs = 60000) {
     await waitFor(
         async () => {
             if (proc.exitCode !== null) throw new Error(`Daemon exited with ${proc.exitCode}: ${output}`);
-            if (LEGACY) return (await rawRequest({ port: LEGACY_PORT })).status === 200;
             const info = readDaemonFile(home);
             if (!info || info.pid !== proc.pid) return false;
             return (await rawRequest({ port: info.port, headers: authHeaders(home) })).status === 200;
@@ -221,11 +195,6 @@ export async function stopDaemonFromFile(home) {
     } catch {
         process.kill(info.pid);
     }
-}
-
-/** LEGACY only: a daemon the old cli launched (with the wrong home) cannot be addressed; kill it */
-export function killStrayDaemons() {
-    if (LEGACY && process.platform === "linux") spawnSync("pkill", ["-f", `${ENTRY} --daemon`]);
 }
 
 /** Run the cli with the test home; resolves { code, stdout, stderr } */

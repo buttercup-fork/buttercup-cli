@@ -1,6 +1,5 @@
 import { launchDaemon } from "../client/launch.js";
 import { sendMessage } from "../client/request.js";
-import { getKeys } from "../library/keys.js";
 import { ArgVRemove, DaemonCommand, DaemonResponseStatus, RemoveSourcesPayload, RemoveSourcesResponse } from "../types.js";
 
 export async function remove(argv: ArgVRemove) {
@@ -29,11 +28,10 @@ async function removeSources(argv: ArgVRemove) {
         id,
         index
     };
-    const keys = await getKeys();
     const response = await sendMessage({
         type: DaemonCommand.RemoveSources,
         payload: requestPayload
-    }, keys);
+    });
     if (response.status !== DaemonResponseStatus.OK) {
         throw new Error(`Failed removing vault sources: ${response.error || "Unknown error"}`);
     }

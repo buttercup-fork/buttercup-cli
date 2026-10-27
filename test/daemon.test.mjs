@@ -6,7 +6,6 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import {
-    LEGACY,
     authHeaders,
     daemonPort,
     rawRequest,
@@ -207,7 +206,7 @@ describe("daemon protocol", () => {
         const reply = await send("shutdown");
         assert.equal(reply.status, "ok");
         await daemon.waitExit(5000);
-        if (!LEGACY) assert.equal(readDaemonFile(home), null, "daemon.json left behind");
+        assert.equal(readDaemonFile(home), null, "daemon.json left behind");
         assert.equal((await rawRequest({ port })).status, 0, "something still answers on the daemon's port");
     });
 });

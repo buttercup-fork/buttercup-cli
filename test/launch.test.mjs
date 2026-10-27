@@ -7,12 +7,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import {
-    LEGACY,
-    LEGACY_PORT,
-    ROOT,
-    killStrayDaemons,
     pidAlive,
     readDaemonFile,
     runCli,
@@ -26,7 +21,6 @@ describe("the cli starts its own daemon", () => {
 
     after(async () => {
         await stopDaemonFromFile(home);
-        killStrayDaemons();
         home.cleanup();
     });
 
@@ -72,28 +66,20 @@ describe("a stale daemon.json pointing at someone else's server", () => {
                 res.end(JSON.stringify({ ok: true, type: "bcup-cli-daemon", ttl: "600000" }));
             });
         });
-        // The old cli only knows the fixed port; the new one reads it from daemon.json
         await new Promise((resolve, reject) => {
             fake.once("error", reject);
-            fake.listen(LEGACY ? LEGACY_PORT : 0, "127.0.0.1", resolve);
+            fake.listen(0, "127.0.0.1", resolve);
         });
         fakePort = fake.address().port;
         mkdirSync(home.configDir, { recursive: true, mode: 0o700 });
         // A pid that is alive (this test's), as after the dead daemon's pid was reused
         const stale = { pid: process.pid, port: fakePort, token: randomBytes(32).toString("base64url") };
         writeFileSync(home.daemonFile, JSON.stringify(stale), { mode: 0o600 });
-        if (LEGACY) {
-            // The old build's stale state is its key file from the dead daemon
-            process.env.HOME = home.home;
-            const { generateKeyPair, storeKeys } = await import(pathToFileURL(path.join(ROOT, "dist", "library", "keys.js")).href);
-            await storeKeys(await generateKeyPair());
-        }
     });
 
     after(async () => {
         await new Promise((resolve) => fake.close(resolve));
         await stopDaemonFromFile(home);
-        killStrayDaemons();
         home.cleanup();
     });
 

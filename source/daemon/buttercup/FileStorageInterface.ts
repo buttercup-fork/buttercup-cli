@@ -1,6 +1,8 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { StorageInterface } from "buttercup";
+import { writePrivateFile } from "../../library/daemonFile.js";
 
+/** sources.json / cache.json: written user-only (0600 on POSIX, B-322) and replaced in one step */
 export class FileStorageInterface extends StorageInterface {
     path: string;
 
@@ -20,21 +22,15 @@ export class FileStorageInterface extends StorageInterface {
     }
 
     async removeKey(name: string): Promise<void> {
-        let content = await this._getContent();
-        if (!content) {
-            content = {};
-        }
+        const content = (await this._getContent()) ?? {};
         delete content[name];
-        await writeFile(this.path, JSON.stringify(content));
+        await writePrivateFile(this.path, JSON.stringify(content));
     }
 
     async setValue(name: string, value: string): Promise<void> {
-        let content = await this._getContent();
-        if (!content) {
-            content = {};
-        }
+        const content = (await this._getContent()) ?? {};
         content[name] = value;
-        await writeFile(this.path, JSON.stringify(content));
+        await writePrivateFile(this.path, JSON.stringify(content));
     }
 
     async _getContent(): Promise<Record<string, string> | null> {

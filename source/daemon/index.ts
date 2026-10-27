@@ -1,42 +1,33 @@
-#!/usr/bin/env node
-
 import { daemonRunning } from "../client/request.js";
-import { startDaemon } from "./app.js";
+import { startDaemon, stopDaemon } from "./app.js";
 import { startShutdownTimer } from "./timer.js";
 import { initialise as initialiseBcup } from "./buttercup/vaultMgmt.js";
-import {
-    DAEMON_EXIT_ALREADY_RUNNING,
-    DAEMON_EXIT_NO_KEYS,
-    DAEMON_EXIT_NO_TTL
-} from "../symbols.js";
+import { ensurePrivateConfigDirectory } from "../library/daemonFile.js";
+import { DAEMON_EXIT_ALREADY_RUNNING, DAEMON_EXIT_NO_TTL } from "../symbols.js";
 
 export async function boot() {
-    checkEnv();
-    // Check if running
-    const alreadyRunning = await daemonRunning();
-    if (alreadyRunning) {
+    const ttl = readTTL();
+    // Only a daemon that proves it holds the token in daemon.json counts as running
+    if (await daemonRunning()) {
         console.error("Already running");
         process.exit(DAEMON_EXIT_ALREADY_RUNNING);
-    };
-    // Bcup
+    }
+    await ensurePrivateConfigDirectory();
     initialiseBcup();
-    // Start
+    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+        process.on(signal, () => {
+            stopDaemon().finally(() => process.exit(0));
+        });
+    }
     await startDaemon();
-    // Run shutdown timer
-    startShutdownTimer(parseInt(process.env.TTL as string, 10));
+    startShutdownTimer(ttl);
 }
 
-function checkEnv() {
-    const {
-        PUBLIC_KEY,
-        PRIVATE_KEY,
-        TTL: TTL_RAW
-    } = process.env;
-    if (!PUBLIC_KEY || !PRIVATE_KEY) {
-        console.error("No keys provided");
-        process.exit(DAEMON_EXIT_NO_KEYS);
-    } else if (!TTL_RAW || !/^\d+$/.test(TTL_RAW)) {
+function readTTL(): number {
+    const raw = process.env.TTL;
+    if (!raw || !/^\d+$/.test(raw)) {
         console.error("Bad TTL");
         process.exit(DAEMON_EXIT_NO_TTL);
     }
+    return parseInt(raw, 10);
 }

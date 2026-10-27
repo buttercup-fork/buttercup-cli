@@ -6,8 +6,8 @@ import { randomBytes } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 import {
-    LEGACY_PORT,
     MAX_BODY,
+    OLD_FIXED_PORT,
     authHeaders,
     daemonPort,
     daemonToken,
@@ -47,7 +47,7 @@ describe("daemon security", () => {
         assert.ok(info, `no ${home.daemonFile}`);
         assert.equal(info.pid, daemon.proc.pid);
         assert.ok(Number.isInteger(info.port) && info.port > 0, `port ${info.port}`);
-        assert.notEqual(info.port, LEGACY_PORT, "still the fixed port");
+        assert.notEqual(info.port, OLD_FIXED_PORT, "still the fixed port");
         assert.match(info.token, /^[A-Za-z0-9_-]{43}$/);
         assert.equal(Buffer.from(info.token, "base64url").length, 32);
     });
