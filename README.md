@@ -43,7 +43,25 @@ Run `bcup help` for every command and option. An entry is `Vault/Group/.../Title
 - `otp` supports time-based codes (TOTP). An entry with several codes needs `--field`.
 - `search` looks at titles, usernames and URLs only, in unlocked vaults, outside Trash. Every term must match.
 
-More commands (entry and group editing, import and export, `ssh add`) are being added.
+### Editing
+
+```sh
+bcup group add personal/Banking
+bcup entry add personal/Banking/MyBank --username me --url https://bank.example --generate
+bcup entry edit personal/Banking/MyBank --title "My Bank"
+bcup entry set "personal/Banking/My Bank" notes      # asks for the value (hidden)
+bcup entry move "personal/Banking/My Bank" personal/General
+bcup entry delete "personal/General/My Bank"         # to Trash
+bcup group rename personal/Banking Money
+bcup group move personal/Money personal/General      # or to the vault root: personal
+```
+
+- Secret values never come from arguments: the password of `entry add` comes from `--password-stdin`, `--generate` or a hidden prompt; `entry set <entry> <field>` takes `--stdin` (all of it, so notes can span lines), `--generate` or the prompt.
+- `delete` moves to Trash. `--permanent` deletes for good and asks first (`--yes` in scripts); something already in Trash can only be deleted with `--permanent`. Deleting a group takes its contents with it.
+- A title that already exists in the target group is refused, so paths stay unambiguous. Moves stay inside one vault. Trash cannot be renamed, moved or deleted.
+- `entry add` makes logins; other entry types, tags and attachments are not supported yet.
+
+More commands (import and export, `ssh add`) are being added.
 
 ### Scripts
 

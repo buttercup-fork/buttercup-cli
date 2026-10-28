@@ -225,6 +225,27 @@ export async function makeFixtureVault(filename, password, extend = null) {
     return { secrets, emailID: email.id, githubID: email.getEntries()[0].id, dupIDs: [dupA.id, dupB.id], ...extra };
 }
 
+/** Load a vault file with core directly (not through the daemon): what was saved to disk */
+export async function readVaultFile(filename, password) {
+    const { Credentials, FileDatasource, Vault, init } = await import("buttercup");
+    init();
+    const datasource = new FileDatasource(Credentials.fromDatasource({ type: "file", path: filename }, password));
+    const { Format, history } = await datasource.load(Credentials.fromPassword(password));
+    return Vault.createFromHistory(history, Format);
+}
+
+/** A group by titles from the vault root, or null */
+export function groupAt(vault, titles) {
+    let group = null;
+    let children = vault.getGroups();
+    for (const title of titles) {
+        group = children.find((child) => child.getTitle() === title) ?? null;
+        if (!group) return null;
+        children = group.getGroups();
+    }
+    return group;
+}
+
 /** Stop a daemon the cli started itself, found through daemon.json */
 export async function stopDaemonFromFile(home) {
     const info = readDaemonFile(home);

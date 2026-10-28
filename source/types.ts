@@ -4,6 +4,16 @@ export type UUID = string;
 
 export enum DaemonCommand {
     AddVault = "add-vault",
+    EntryCreate = "entry-create",
+    EntryDelete = "entry-delete",
+    EntryEdit = "entry-edit",
+    EntryMove = "entry-move",
+    EntrySet = "entry-set",
+    EntryUnset = "entry-unset",
+    GroupCreate = "group-create",
+    GroupDelete = "group-delete",
+    GroupMove = "group-move",
+    GroupRename = "group-rename",
     GetField = "get-field",
     GetOTP = "get-otp",
     ListSources = "list-sources",
@@ -142,6 +152,84 @@ export interface SearchResponse {
     skipped: Array<{ id: UUID; name: string }>;
 }
 
+/** One group: by vault id and path of titles, or by group id */
+export interface GroupRef {
+    id?: UUID;
+    path?: Array<string>;
+    groupID?: UUID;
+}
+
+/** Where to move to: a vault and the group titles below it (empty for the vault root) */
+export interface GroupTarget {
+    id: UUID;
+    path: Array<string>;
+}
+
+export type Deleted = "trash" | "permanent";
+
+export interface EntryCreatePayload {
+    id: UUID;
+    /** Group titles, then the new entry's title */
+    path: Array<string>;
+    /** password, username, url (the cli's names) */
+    properties: Record<string, string>;
+}
+
+export interface EntryEditPayload extends EntryRef {
+    title?: string;
+    username?: string;
+    url?: string;
+}
+
+export interface EntrySetPayload extends EntryRef {
+    field: string;
+    value: string;
+}
+
+export interface EntryUnsetPayload extends EntryRef {
+    field: string;
+}
+
+export interface EntryMovePayload extends EntryRef {
+    target: GroupTarget;
+}
+
+export interface EntryDeletePayload extends EntryRef {
+    permanent?: boolean;
+}
+
+/** What changed, never a value */
+export interface EntryChangeResponse extends EntryFoundIn {
+    /** "Vault/Group/.../Title"; for a permanent delete, where it was */
+    path: string;
+    deleted?: Deleted;
+}
+
+export interface GroupCreatePayload {
+    id: UUID;
+    /** Parent group titles, then the new group's title */
+    path: Array<string>;
+}
+
+export interface GroupRenamePayload extends GroupRef {
+    title: string;
+}
+
+export interface GroupMovePayload extends GroupRef {
+    target: GroupTarget;
+}
+
+export interface GroupDeletePayload extends GroupRef {
+    permanent?: boolean;
+}
+
+export interface GroupChangeResponse {
+    vault: { id: UUID; name: string };
+    group: { id: UUID; title: string };
+    path: string;
+    deleted?: Deleted;
+}
+
 export interface LockSourcesPayload {
     all?: boolean;
     id?: UUID;
@@ -173,6 +261,16 @@ export interface DaemonRequest {
     type: DaemonCommand;
     payload?:
         | AddVaultPayload
+        | EntryCreatePayload
+        | EntryDeletePayload
+        | EntryEditPayload
+        | EntryMovePayload
+        | EntrySetPayload
+        | EntryUnsetPayload
+        | GroupCreatePayload
+        | GroupDeletePayload
+        | GroupMovePayload
+        | GroupRenamePayload
         | GetFieldPayload
         | GetOTPPayload
         | ListSourcesPayload
@@ -189,6 +287,8 @@ export interface DaemonResponse {
     code?: ErrorCode;
     payload?:
         | AddVaultResponse
+        | EntryChangeResponse
+        | GroupChangeResponse
         | GetFieldResponse
         | GetOTPResponse
         | ListSourcesResponse

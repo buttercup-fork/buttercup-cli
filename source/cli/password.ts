@@ -25,6 +25,33 @@ async function prompt(message: string): Promise<string> {
     return value;
 }
 
+/**
+ * A secret field value (step 3c): all of stdin less one final newline (notes can span
+ * lines), or a hidden prompt on a terminal, asked twice
+ */
+export async function readSecretValue(fromStdin: boolean, field: string): Promise<string> {
+    if (fromStdin) {
+        const value = (await readStdin()).replace(/\r?\n$/, "");
+        if (value.length === 0) throw usageError("No value on stdin");
+        return value;
+    }
+    if (!process.stdin.isTTY) {
+        throw usageError("No terminal to ask for the value: pipe it in with --stdin, or use --generate");
+    }
+    const value = await prompt(`${field}:`);
+    if (value.length === 0) throw usageError("The value must not be empty");
+    if ((await prompt(`${field} again:`)) !== value) throw new CliError(ErrorCode.Error, "The values do not match");
+    return value;
+}
+
+/** A yes on a terminal, for what cannot be undone; --yes answers it in scripts */
+export async function confirmOrYes(yes: boolean, question: string): Promise<void> {
+    if (yes) return;
+    if (!process.stdin.isTTY) throw usageError("This cannot be undone: add --yes to confirm without a terminal");
+    const { ok } = await inquirer.prompt<{ ok: boolean }>([{ type: "confirm", name: "ok", message: question, default: false }]);
+    if (!ok) throw new CliError(ErrorCode.Error, "Cancelled");
+}
+
 export async function readPassword({ fromStdin, confirm = false }: PasswordOptions): Promise<string> {
     if (fromStdin) {
         // The first line; a trailing newline from `echo` or a file is not part of it

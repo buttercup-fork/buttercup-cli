@@ -12,10 +12,21 @@ import {
     unlockVault
 } from "./buttercup/vaultMgmt.js";
 import { getField, getOTP, search } from "./buttercup/entries.js";
+import * as edit from "./buttercup/edit.js";
 import {
     AddVaultPayload,
     AddVaultResponse,
     DaemonCommand,
+    EntryCreatePayload,
+    EntryDeletePayload,
+    EntryEditPayload,
+    EntryMovePayload,
+    EntrySetPayload,
+    EntryUnsetPayload,
+    GroupCreatePayload,
+    GroupDeletePayload,
+    GroupMovePayload,
+    GroupRenamePayload,
     DaemonRequest,
     DaemonResponse,
     DaemonResponseStatus,
@@ -60,6 +71,26 @@ async function routeCommand(request: DaemonRequest): Promise<DaemonResponse> {
             const source = await addVault(payload as AddVaultPayload);
             return ok({ sourceID: source.id } as AddVaultResponse);
         }
+        case DaemonCommand.EntryCreate:
+            return ok(await edit.entryCreate(payload as EntryCreatePayload));
+        case DaemonCommand.EntryDelete:
+            return ok(await edit.entryDelete(payload as EntryDeletePayload));
+        case DaemonCommand.EntryEdit:
+            return ok(await edit.entryEdit(payload as EntryEditPayload));
+        case DaemonCommand.EntryMove:
+            return ok(await edit.entryMove(payload as EntryMovePayload));
+        case DaemonCommand.EntrySet:
+            return ok(await edit.entrySet(payload as EntrySetPayload));
+        case DaemonCommand.EntryUnset:
+            return ok(await edit.entryUnset(payload as EntryUnsetPayload));
+        case DaemonCommand.GroupCreate:
+            return ok(await edit.groupCreate(payload as GroupCreatePayload));
+        case DaemonCommand.GroupDelete:
+            return ok(await edit.groupDelete(payload as GroupDeletePayload));
+        case DaemonCommand.GroupMove:
+            return ok(await edit.groupMove(payload as GroupMovePayload));
+        case DaemonCommand.GroupRename:
+            return ok(await edit.groupRename(payload as GroupRenamePayload));
         case DaemonCommand.GetField:
             return ok(await getField(payload as GetFieldPayload));
         case DaemonCommand.GetOTP:
