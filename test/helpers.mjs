@@ -291,3 +291,77 @@ export function runCli(args, env, options = {}) {
         });
     });
 }
+
+/**
+ * A small WebDAV server for the step 4a tests (C-059): GET, PUT, PROPFIND (Depth 0),
+ * MKCOL and DELETE on files kept in memory, with Basic sign-in when a username is
+ * given. Every request is logged, so a test can prove that nothing reached it.
+ * options: { host = "127.0.0.1", username, password, intercept(req, res, urlPath) -> true
+ * when it answered the request itself (a redirect, a very large file) }
+ * Resolves { url, port, files: Map<path, Buffer>, requests: [{ method, path, auth }], close }.
+ */
+export async function startWebDAVServer({ host = "127.0.0.1", username = null, password = null, intercept = null } = {}) {
+    const { createServer } = await import("node:http");
+    const files = new Map();
+    const dirs = new Set(["/"]);
+    const requests = [];
+    const expected = username === null ? null : `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}`;
+    const server = createServer((req, res) => {
+        const urlPath = decodeURIComponent(new URL(req.url, "http://x").pathname);
+        requests.push({ method: req.method, path: urlPath, auth: req.headers.authorization ?? null });
+        const chunks = [];
+        req.on("data", (chunk) => chunks.push(chunk));
+        req.on("end", () => {
+            if (intercept && intercept(req, res, urlPath)) return;
+            if (expected !== null && req.headers.authorization !== expected) {
+                res.writeHead(401, { "WWW-Authenticate": 'Basic realm="test"' }).end("sign-in reply body");
+                return;
+            }
+            const clean = urlPath.length > 1 ? urlPath.replace(/\/$/, "") : urlPath;
+            switch (req.method) {
+                case "GET":
+                    if (!files.has(clean)) return res.writeHead(404).end();
+                    return res.writeHead(200, { "Content-Type": "application/octet-stream" }).end(files.get(clean));
+                case "PUT":
+                    files.set(clean, Buffer.concat(chunks));
+                    return res.writeHead(201).end();
+                case "DELETE":
+                    files.delete(clean);
+                    return res.writeHead(204).end();
+                case "MKCOL":
+                    dirs.add(clean);
+                    return res.writeHead(201).end();
+                case "PROPFIND": {
+                    const isFile = files.has(clean);
+                    if (!isFile && !dirs.has(clean)) return res.writeHead(404).end();
+                    const props = isFile
+                        ? `<d:getcontentlength>${files.get(clean).length}</d:getcontentlength><d:resourcetype/>`
+                        : "<d:resourcetype><d:collection/></d:resourcetype>";
+                    const body =
+                        '<?xml version="1.0" encoding="utf-8"?><d:multistatus xmlns:d="DAV:"><d:response>' +
+                        `<d:href>${encodeURI(clean)}</d:href><d:propstat><d:prop>` +
+                        `<d:getlastmodified>Tue, 28 Oct 2026 00:00:00 GMT</d:getlastmodified>${props}` +
+                        "</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>";
+                    return res.writeHead(207, { "Content-Type": "application/xml; charset=utf-8" }).end(body);
+                }
+                default:
+                    return res.writeHead(405).end();
+            }
+        });
+    });
+    await new Promise((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(0, host, resolve);
+    });
+    const { port } = server.address();
+    return {
+        url: `http://${host}:${port}`,
+        port,
+        files,
+        requests,
+        close: () => new Promise((resolve) => {
+            server.closeAllConnections?.();
+            server.close(() => resolve());
+        })
+    };
+}
