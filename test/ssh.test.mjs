@@ -137,11 +137,17 @@ describe("ssh add (3e)", () => {
             assert.ok(!result.stdout.includes("PRIVATE KEY") && !result.stderr.includes("PRIVATE KEY"));
         });
 
-        test("--lifetime and --confirm become -t and -c", async () => {
-            ok(await cli(["ssh", "add", "Keys/Deploy", "--lifetime", "600", "--confirm"], { env: fake.env }));
+        test("--lifetime and --confirm become -t and -c; --json reports both (B-330)", async () => {
+            const result = ok(await cli(["ssh", "add", "Keys/Deploy", "--lifetime", "600", "--confirm", "--json"], { env: fake.env }));
             const argv = fake.argv();
             assert.deepEqual(argv.slice(argv.indexOf("-t"), argv.indexOf("-t") + 2), ["-t", "600"]);
             assert.ok(argv.includes("-c"));
+            const out = JSON.parse(result.stdout);
+            assert.equal(out.version, 1);
+            assert.equal(out.entry.title, "Deploy");
+            assert.equal(out.lifetime, 600);
+            assert.equal(out.confirm, true);
+            assert.ok(!result.stdout.includes("PRIVATE KEY"));
         });
 
         test("--lifetime must be 1 to 86400 seconds", async () => {
