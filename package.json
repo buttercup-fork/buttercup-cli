@@ -13,7 +13,7 @@
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc",
     "prepare": "npm run build",
-    "test": "npm run build && node --test --test-concurrency=1 test/daemon.test.mjs test/commands.test.mjs test/entries.test.mjs test/edit.test.mjs test/security.test.mjs test/launch.test.mjs"
+    "test": "npm run build && node --test --test-concurrency=1 test/daemon.test.mjs test/commands.test.mjs test/entries.test.mjs test/edit.test.mjs test/transfer.test.mjs test/security.test.mjs test/launch.test.mjs"
   },
   "files": [
     "dist/**/*.js"
