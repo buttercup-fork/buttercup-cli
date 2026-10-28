@@ -73,7 +73,16 @@ bcup export personal --output ~/personal.csv                         # Buttercup
 - An import goes into a new group of its own, so it never mixes with your groups and one `bcup group delete` undoes it. Files over 50 MiB are refused. Links between entries are kept only when both are in the imported file.
 - An export holds every password in plain text. It is written to a new file that only you can read (on Windows, the folder's permissions apply), never printed; an existing file is replaced only with `--force`. Delete it when you are done.
 
-More commands (`ssh add`) are being added.
+### SSH keys
+
+```sh
+bcup ssh add personal/Keys/Server                 # into ssh-agent for an hour
+bcup ssh add personal/Keys/Server --lifetime 600 --confirm
+```
+
+- The entry's private key goes to `ssh-add` on stdin, never as an argument or into a file. A key with a passphrase: `ssh-add` asks for it.
+- The agent keeps the key for `--lifetime` seconds (default 3600, at most 86400), so it does not stay loaded after you lock the vault. `--confirm` makes the agent ask before each use.
+- Needs a running agent: `SSH_AUTH_SOCK` set on Linux and macOS, the "OpenSSH Authentication Agent" service on Windows.
 
 ### Scripts
 

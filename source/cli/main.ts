@@ -6,6 +6,7 @@ import * as commands from "./commands.js";
 import { Context, Values } from "./commands.js";
 import * as edit from "./edit.js";
 import * as transfer from "./transfer.js";
+import * as ssh from "./ssh.js";
 import { getPackageInfo } from "../library/package.js";
 import { ErrorCode, IMPORT_FORMATS } from "../types.js";
 
@@ -84,12 +85,17 @@ const COMMANDS: Record<string, Command> = {
         positionals: [0, 1],
         run: transfer.importCommand
     },
+    "ssh add": {
+        options: { id: ID, lifetime: { type: "string" }, confirm: { type: "boolean" } },
+        positionals: [0, 1],
+        run: ssh.sshAdd
+    },
     "daemon stop": { options: {}, positionals: [0, 0], run: ctx => commands.daemonStop(ctx) },
     help: { options: {}, positionals: [0, Infinity], run: async () => console.log(usage()) }
 };
 
 /** Commands with a second word */
-const GROUPS = new Set(["vault", "daemon", "entry", "group"]);
+const GROUPS = new Set(["vault", "daemon", "entry", "group", "ssh"]);
 
 export function usage(): string {
     return [
@@ -129,6 +135,9 @@ export function usage(): string {
         "  import [vault] --input <file> --format <name>",
         "                              Into a new group (--group). Formats: " + IMPORT_FORMATS.slice(0, 4).join(", ") + ",",
         "                              " + IMPORT_FORMATS.slice(4).join(", "),
+        "  ssh add <entry>             An SSH key entry into ssh-agent for an hour",
+        "                              (--lifetime seconds, at most a day; --confirm: ask",
+        "                              before each use)",
         "  daemon stop                 Stop the daemon",
         "  help                        This text",
         "",

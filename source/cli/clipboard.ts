@@ -4,8 +4,8 @@
 // only if it still holds that value.
 import { spawn } from "node:child_process";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { accessSync, constants, statSync } from "node:fs";
 import path from "node:path";
+import { which } from "../library/which.js";
 
 /** Hidden argument that starts the clear helper (as --daemon starts the daemon) */
 export const CLEAR_HELPER_ARG = "--clipboard-clear";
@@ -24,21 +24,6 @@ interface Tool {
 type ToolName = "wl-clipboard" | "xclip" | "xsel" | "pbcopy" | "powershell";
 
 const POWERSHELL_ARGS = ["-NoProfile", "-NonInteractive", "-Command"];
-
-/** An executable in an absolute PATH folder (an empty or relative entry would mean the working folder) */
-function which(name: string): string | null {
-    for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
-        if (!path.isAbsolute(dir)) continue;
-        const file = path.join(dir, name);
-        try {
-            accessSync(file, constants.X_OK);
-            if (statSync(file).isFile()) return file;
-        } catch {
-            // not here
-        }
-    }
-    return null;
-}
 
 function toolByName(name: ToolName): Tool | null {
     switch (name) {
