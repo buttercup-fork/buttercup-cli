@@ -15,7 +15,11 @@ npm ci              # installs the locked dependencies and builds the cli
 npm install -g .    # puts the bcup command on your PATH
 ```
 
-A direct `npm install -g` from git does not work yet: a dependency's build step fails outside a checkout.
+A direct `npm install -g` from git or from a packed tarball does not work yet. Some dependencies are installed from git and built while installing, and a global install keeps npm from installing the tools they build with. This goes away once they are published to npm. Until then, use the steps above, or install into a folder of your own without `-g`:
+
+```sh
+npm install --prefix ~/.local/lib/bcup buttercup-cli-0.5.0.tgz   # bcup is in ~/.local/lib/bcup/node_modules/.bin
+```
 
 ## Use
 
