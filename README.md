@@ -22,6 +22,7 @@ A direct `npm install -g` from git does not work yet: a dependency's build step 
 ```sh
 bcup vault add ~/vaults/personal.bcup          # add a vault file (asks for its password)
 bcup vault add ~/vaults/new.bcup --create      # or make a new one
+bcup vault add https://dav.example.com/v.bcup --username me   # or one on a WebDAV server
 bcup list                                      # groups and entries, without secrets
 bcup list personal/Email                       # one group, by path
 bcup search github                             # find entries by title, username or URL
@@ -42,6 +43,20 @@ Run `bcup help` for every command and option. An entry is `Vault/Group/.../Title
 - `copy` clears the clipboard after 30 seconds (`--clear-after`, 1 to 600), but only if it still holds the copied value. It needs `wl-clipboard` (Wayland), or `xclip` or `xsel` (X11) on Linux. Clipboard history (Windows' Win+V, or a Linux clipboard manager) can keep its own copy.
 - `otp` supports time-based codes (TOTP). An entry with several codes needs `--field`.
 - `search` looks at titles, usernames and URLs only, in unlocked vaults, outside Trash. Every term must match.
+
+### WebDAV
+
+```sh
+bcup vault add https://dav.example.com/files/me/Vaults/personal.bcup --username me
+bcup vault add https://dav.example.com/files/me/Vaults/new.bcup --username me --create
+printf '%s\n%s\n' "$MASTER" "$DAV" | bcup vault add https://dav.example.com/v.bcup --username me --password-stdin
+```
+
+- The URL names the vault file. The cli asks for the master password, then the WebDAV password. With `--password-stdin` they are two lines, master first. Without `--username` the server is used without signing in.
+- Never put the username or password in the URL: other users of the computer can see a command's arguments, so the cli refuses it.
+- The WebDAV password is stored only inside the vault's connection details, encrypted with the master password.
+- `https://` is expected. Plain `http://` is refused unless the server is this computer (`localhost`); `--allow-http` accepts it for another computer, which sends the WebDAV password and the vault unencrypted. Certificates are always checked.
+- `--create` never replaces a file that is already on the server.
 
 ### Editing
 

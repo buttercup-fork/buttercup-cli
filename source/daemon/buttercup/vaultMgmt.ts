@@ -7,10 +7,12 @@ import {
     VaultSource,
     VaultSourceStatus,
     VaultManager,
+    WebDAVDatasource,
     init
 } from "buttercup";
 import { FileStorageInterface } from "./FileStorageInterface.js";
 import { ensurePrivateConfigDirectory } from "../../library/daemonFile.js";
+import { INSECURE_MESSAGE, parseWebDAVURL } from "../../library/webdav.js";
 import {
     AddVaultPayload,
     DatasourceType,
@@ -48,34 +50,112 @@ async function fileExists(filename: string): Promise<boolean> {
     }
 }
 
-export async function addVault(payload: AddVaultPayload): Promise<VaultSource> {
-    const { type, masterPassword, name, initialise } = payload;
-    if (type !== DatasourceType.File) {
-        throw new DaemonError(ErrorCode.Usage, `Invalid datasource type: ${type}`);
+/** The HTTP status or network error code behind a (wrapped) WebDAV failure */
+function remoteFailure(err: unknown): { status: number | null; code: string | null } {
+    let current = err as { status?: unknown; code?: unknown; response?: { status?: unknown }; _cause?: unknown; cause?: unknown } | undefined;
+    for (let depth = 0; current && depth < 8; depth++) {
+        const status = typeof current.status === "number" ? current.status : current.response?.status;
+        if (typeof status === "number") return { status, code: null };
+        if (typeof current.code === "string" && /^E[A-Z_]+$/.test(current.code)) return { status: null, code: current.code };
+        current = (current._cause ?? current.cause) as typeof current;
     }
-    if (typeof name !== "string" || name.trim() === "" || name.includes("/")) {
-        throw new DaemonError(ErrorCode.Usage, "A vault name must not be empty or contain '/'");
-    }
+    return { status: null, code: null };
+}
+
+/**
+ * A WebDAV failure as a message for the user (C-059). The server's reply and the
+ * request are never passed on; other errors come back unchanged.
+ */
+export function webdavError(err: unknown, where: string): unknown {
+    const { status, code } = remoteFailure(err);
+    if (status === 401 || status === 403) return new DaemonError(ErrorCode.Error, `WebDAV sign-in failed at ${where}`);
+    if (status === 404) return new DaemonError(ErrorCode.NotFound, `No vault file at ${where}`);
+    if (status !== null) return new DaemonError(ErrorCode.Error, `The WebDAV server at ${where} answered HTTP ${status}`);
+    if (code !== null) return new DaemonError(ErrorCode.Error, `Could not reach the WebDAV server at ${where} (${code})`);
+    return err;
+}
+
+const usage = (message: string) => new DaemonError(ErrorCode.Usage, message);
+
+/** A file vault's credentials; B-706: creating never replaces an existing file */
+async function fileCredentials(payload: AddVaultPayload, masterPassword: string): Promise<Credentials> {
     const filename = payload.path;
     if (typeof filename !== "string" || !path.isAbsolute(filename)) {
-        throw new DaemonError(ErrorCode.Usage, "A vault path must be absolute");
+        throw usage("A vault path must be absolute");
+    }
+    const exists = await fileExists(filename);
+    if (payload.initialise && exists) {
+        throw new DaemonError(ErrorCode.Exists, `A file already exists at ${filename}: leave out --create to add it`);
+    }
+    if (!payload.initialise && !exists) {
+        throw new DaemonError(ErrorCode.NotFound, `No vault file at ${filename}: use --create to make one`);
+    }
+    return Credentials.fromDatasource({ type: DatasourceType.File, path: filename }, masterPassword);
+}
+
+/**
+ * A WebDAV vault's credentials (C-059). The URL is checked here again (plain http to
+ * another computer only with allowInsecure), and the server is asked whether the file
+ * exists before anything is written to it.
+ */
+async function webdavCredentials(payload: AddVaultPayload, masterPassword: string): Promise<{ creds: Credentials; where: string }> {
+    if (typeof payload.url !== "string") throw usage("No WebDAV URL given");
+    let location;
+    try {
+        location = parseWebDAVURL(payload.url);
+    } catch (err) {
+        throw usage((err as Error).message);
+    }
+    if (location.insecure && payload.allowInsecure !== true) throw usage(INSECURE_MESSAGE);
+    const { username, password } = payload;
+    const signIn = username !== undefined || password !== undefined;
+    if (signIn && (typeof username !== "string" || username === "" || typeof password !== "string" || password === "")) {
+        throw usage("A WebDAV sign-in needs both a username and a password");
+    }
+    const config = {
+        type: DatasourceType.WebDAV,
+        endpoint: location.endpoint,
+        path: location.path,
+        ...(signIn ? { username, password } : {}),
+        // Read by core from B-684 on; the cli checked it above either way
+        ...(location.insecure ? { allowInsecure: true } : {})
+    };
+    const creds = Credentials.fromDatasource(config, masterPassword);
+    const where = `${location.endpoint}${location.path}`;
+    let exists: boolean;
+    try {
+        exists = await new WebDAVDatasource(creds).client.exists(location.path);
+    } catch (err) {
+        throw webdavError(err, where);
+    }
+    if (payload.initialise && exists) {
+        throw new DaemonError(ErrorCode.Exists, `A file already exists at ${where}: leave out --create to add it`);
+    }
+    if (!payload.initialise && !exists) {
+        throw new DaemonError(ErrorCode.NotFound, `No vault file at ${where}: use --create to make one`);
+    }
+    return { creds, where };
+}
+
+export async function addVault(payload: AddVaultPayload): Promise<VaultSource> {
+    const { type, masterPassword, name, initialise } = payload;
+    if (type !== DatasourceType.File && type !== DatasourceType.WebDAV) {
+        throw usage(`Invalid datasource type: ${type}`);
+    }
+    if (typeof name !== "string" || name.trim() === "" || name.includes("/")) {
+        throw usage("A vault name must not be empty or contain '/'");
     }
     if (typeof masterPassword !== "string" || masterPassword.length === 0) {
-        throw new DaemonError(ErrorCode.Usage, "No password provided");
+        throw usage("No password provided");
     }
     const manager = await getVaultManager();
     if (manager.sources.some(source => source.name === name)) {
         throw new DaemonError(ErrorCode.Exists, `A vault named ${name} already exists`);
     }
-    // B-706: creating a vault must never replace an existing file
-    const exists = await fileExists(filename);
-    if (initialise && exists) {
-        throw new DaemonError(ErrorCode.Exists, `A file already exists at ${filename}: leave out --create to add it`);
-    }
-    if (!initialise && !exists) {
-        throw new DaemonError(ErrorCode.NotFound, `No vault file at ${filename}: use --create to make one`);
-    }
-    const creds = Credentials.fromDatasource({ type, path: filename }, masterPassword);
+    const { creds, where } =
+        type === DatasourceType.WebDAV
+            ? await webdavCredentials(payload, masterPassword)
+            : { creds: await fileCredentials(payload, masterPassword), where: null };
     const credStr = await creds.toSecureString();
     const source = new VaultSource(name, type, credStr);
     await manager.addSource(source);
@@ -84,7 +164,7 @@ export async function addVault(payload: AddVaultPayload): Promise<VaultSource> {
     } catch (err) {
         // B-703: a vault that cannot be opened or created does not stay in the list
         await manager.removeSource(source.id);
-        throw err;
+        throw where === null ? err : webdavError(err, where);
     }
     return source;
 }
@@ -171,7 +251,11 @@ export async function unlockVault(id: UUID, masterPassword: string | null): Prom
     if (source.status === VaultSourceStatus.Unlocked) {
         throw new DaemonError(ErrorCode.Error, `Vault is already unlocked: ${source.name}`);
     }
-    await source.unlock(Credentials.fromPassword(masterPassword));
+    try {
+        await source.unlock(Credentials.fromPassword(masterPassword));
+    } catch (err) {
+        throw source.type === DatasourceType.WebDAV ? webdavError(err, source.name) : err;
+    }
     return sourceToDescription(source, manager.sources);
 }
 

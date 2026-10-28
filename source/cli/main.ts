@@ -51,7 +51,13 @@ const COMMANDS: Record<string, Command> = {
     unlock: { options: PASSWORD_STDIN, positionals: [0, 1], run: commands.unlock },
     lock: { options: { all: { type: "boolean" } }, positionals: [0, 1], run: commands.lock },
     "vault add": {
-        options: { ...PASSWORD_STDIN, create: { type: "boolean" }, name: { type: "string" } },
+        options: {
+            ...PASSWORD_STDIN,
+            create: { type: "boolean" },
+            name: { type: "string" },
+            username: { type: "string" },
+            "allow-http": { type: "boolean" }
+        },
         positionals: [1, 1],
         run: commands.vaultAdd
     },
@@ -117,7 +123,10 @@ export function usage(): string {
         "  generate                    A new password (--length 8 to 1024, --no-symbols)",
         "  unlock [vault]              Unlock a vault",
         "  lock [vault] | --all        Lock a vault, or every vault",
-        "  vault add <file>            Add a vault file (--create makes a new one; --name)",
+        "  vault add <file|url>        Add a vault file, or one on a WebDAV server by its",
+        "                              https:// URL (--create makes a new one; --name;",
+        "                              --username to sign in; --allow-http: plain http to",
+        "                              another computer)",
         "  vault list                  List your vaults",
         "  vault remove <vault>        Forget a vault (the file stays)",
         "  entry add <entry>           New login (--username, --url; password: --password-stdin,",
@@ -146,7 +155,8 @@ export function usage(): string {
         "",
         "Options:",
         "  --json                      Machine-readable output: { \"version\": 1, ... } (not help)",
-        "  --password-stdin            Read the master password from stdin (never pass it as an argument)",
+        "  --password-stdin            Read the master password from stdin (never pass it as an argument);",
+        "                              with a WebDAV --username, the WebDAV password on the second line",
         "  --field <name>              password, username, url, notes, or another field's name",
         "  --id <id>                   Name an entry or group by its id instead of its path",
         "  -h, --help                  This text",

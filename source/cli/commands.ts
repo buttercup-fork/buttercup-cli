@@ -4,7 +4,8 @@ import Table from "cli-table3";
 import { sendMessage } from "../client/request.js";
 import { call, daemonRunning, listVaults } from "./daemon.js";
 import { CliError, usageError } from "./errors.js";
-import { readPassword } from "./password.js";
+import { readPassword, readPasswordPair } from "./password.js";
+import { INSECURE_MESSAGE, isWebDAVArgument, parseWebDAVURL } from "../library/webdav.js";
 import { copyAndClear, findTool } from "./clipboard.js";
 import { DEFAULT_LENGTH, MAX_LENGTH, MIN_LENGTH, generatePassword } from "./generate.js";
 import {
@@ -132,24 +133,74 @@ export async function lock(ctx: Context, [name]: Array<string>, values: Values) 
     });
 }
 
-export async function vaultAdd(ctx: Context, [file]: Array<string>, values: Values) {
-    const filename = path.resolve(process.cwd(), file);
-    const name = typeof values.name === "string" ? values.name : path.basename(filename, path.extname(filename)) || "vault";
+function vaultName(values: Values, location: string): string {
+    const name = typeof values.name === "string" ? values.name : path.basename(location, path.extname(location)) || "vault";
     if (name.trim() === "" || name.includes("/")) {
         throw usageError("A vault name must not be empty or contain '/'");
     }
-    const create = values.create === true;
-    const masterPassword = await readPassword({ fromStdin: values["password-stdin"] === true, confirm: create });
-    const { sourceID } = await call<AddVaultResponse>(DaemonCommand.AddVault, {
-        initialise: create,
-        masterPassword,
+    return name;
+}
+
+/** A WebDAV vault (C-059): the URL is checked before any password is asked */
+async function webdavPayload(url: string, values: Values, create: boolean) {
+    let location;
+    try {
+        location = parseWebDAVURL(url);
+    } catch (err) {
+        throw usageError(`Invalid WebDAV URL: ${(err as Error).message}`);
+    }
+    const allowInsecure = values["allow-http"] === true;
+    if (location.insecure && !allowInsecure) throw usageError(INSECURE_MESSAGE);
+    const username = typeof values.username === "string" ? values.username : undefined;
+    if (username !== undefined && username.trim() === "") throw usageError("--username must not be empty");
+    const name = vaultName(values, path.posix.basename(location.path));
+    const fromStdin = values["password-stdin"] === true;
+    const [masterPassword, password] =
+        username === undefined
+            ? [await readPassword({ fromStdin, confirm: create }), undefined]
+            : await readPasswordPair({ fromStdin, confirm: create });
+    if (location.insecure) {
+        console.error(`Warning: ${location.endpoint} uses plain http: the WebDAV password and the vault travel unencrypted.`);
+    }
+    return {
         name,
-        path: filename,
-        type: DatasourceType.File
-    });
-    const added = (await listVaults()).find(vault => vault.id === sourceID);
-    const summary = added ? vaultSummary(added) : { id: sourceID, name, status: "unlocked", type: DatasourceType.File };
-    output(ctx, { vault: summary }, () => console.log(`${create ? "Created" : "Added"} ${name} (${filename})`));
+        where: `${location.endpoint}${location.path}`,
+        payload: {
+            initialise: create,
+            masterPassword,
+            name,
+            type: DatasourceType.WebDAV,
+            url,
+            ...(username === undefined ? {} : { username, password }),
+            ...(location.insecure ? { allowInsecure: true } : {})
+        }
+    };
+}
+
+export async function vaultAdd(ctx: Context, [target]: Array<string>, values: Values) {
+    const create = values.create === true;
+    let added: { name: string; where: string; payload: object };
+    if (isWebDAVArgument(target)) {
+        added = await webdavPayload(target, values, create);
+    } else if (/^[a-z][a-z0-9+.-]*:\/\//i.test(target)) {
+        throw usageError("Unsupported URL: a vault is a file, or a WebDAV URL starting with https://");
+    } else {
+        if (values.username !== undefined || values["allow-http"] !== undefined) {
+            throw usageError("--username and --allow-http are for a WebDAV URL, not a file");
+        }
+        const filename = path.resolve(process.cwd(), target);
+        const name = vaultName(values, filename);
+        const masterPassword = await readPassword({ fromStdin: values["password-stdin"] === true, confirm: create });
+        added = {
+            name,
+            where: filename,
+            payload: { initialise: create, masterPassword, name, path: filename, type: DatasourceType.File }
+        };
+    }
+    const { sourceID } = await call<AddVaultResponse>(DaemonCommand.AddVault, added.payload);
+    const found = (await listVaults()).find(vault => vault.id === sourceID);
+    const summary = found ? vaultSummary(found) : { id: sourceID, name: added.name, status: "unlocked" };
+    output(ctx, { vault: summary }, () => console.log(`${create ? "Created" : "Added"} ${added.name} (${added.where})`));
 }
 
 export async function vaultList(ctx: Context) {
