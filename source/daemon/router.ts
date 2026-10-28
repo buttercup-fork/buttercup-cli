@@ -13,6 +13,7 @@ import {
 } from "./buttercup/vaultMgmt.js";
 import { getField, getOTP, search } from "./buttercup/entries.js";
 import * as edit from "./buttercup/edit.js";
+import { exportVault, importFile } from "./buttercup/transfer.js";
 import {
     AddVaultPayload,
     AddVaultResponse,
@@ -23,6 +24,8 @@ import {
     EntryMovePayload,
     EntrySetPayload,
     EntryUnsetPayload,
+    ExportVaultPayload,
+    ImportFilePayload,
     GroupCreatePayload,
     GroupDeletePayload,
     GroupMovePayload,
@@ -83,6 +86,10 @@ async function routeCommand(request: DaemonRequest): Promise<DaemonResponse> {
             return ok(await edit.entrySet(payload as EntrySetPayload));
         case DaemonCommand.EntryUnset:
             return ok(await edit.entryUnset(payload as EntryUnsetPayload));
+        case DaemonCommand.ExportVault:
+            return ok(await exportVault(payload as ExportVaultPayload));
+        case DaemonCommand.ImportFile:
+            return ok(await importFile(payload as ImportFilePayload));
         case DaemonCommand.GroupCreate:
             return ok(await edit.groupCreate(payload as GroupCreatePayload));
         case DaemonCommand.GroupDelete:

@@ -61,7 +61,19 @@ bcup group move personal/Money personal/General      # or to the vault root: per
 - A title that already exists in the target group is refused, so paths stay unambiguous. Moves stay inside one vault. Trash cannot be renamed, moved or deleted.
 - `entry add` makes logins; other entry types, tags and attachments are not supported yet.
 
-More commands (import and export, `ssh add`) are being added.
+### Import and export
+
+```sh
+bcup import personal --input ~/bitwarden.json --format bitwarden    # into a new group "Import (bitwarden, <date>)"
+bcup import personal --input old.csv --format csv --group "Old passwords"
+bcup export personal --output ~/personal.csv                         # Buttercup CSV
+```
+
+- Formats: `bitwarden`, `buttercup-csv`, `csv` (columns `name`, `url`, `username`, `password`), `keepass-xml`, `keepassxc-csv`, `keeper`, `lastpass`, `1password-1pif`, `1password-1pux`.
+- An import goes into a new group of its own, so it never mixes with your groups and one `bcup group delete` undoes it. Files over 50 MiB are refused. Links between entries are kept only when both are in the imported file.
+- An export holds every password in plain text. It is written to a new file that only you can read (on Windows, the folder's permissions apply), never printed; an existing file is replaced only with `--force`. Delete it when you are done.
+
+More commands (`ssh add`) are being added.
 
 ### Scripts
 

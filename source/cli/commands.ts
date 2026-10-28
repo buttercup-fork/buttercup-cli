@@ -49,7 +49,7 @@ function colourStatus(status: string): string {
 }
 
 /** A vault by name, or the only one when no name is given */
-function pickVault(vaults: Array<VaultDescription>, name: string | undefined, command: string): VaultDescription {
+export function pickVault(vaults: Array<VaultDescription>, name: string | undefined, command: string): VaultDescription {
     if (name !== undefined) {
         const vault = vaults.find(item => item.name === name);
         if (!vault) throw new CliError(ErrorCode.NotFound, `No vault named ${name}`);

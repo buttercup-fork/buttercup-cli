@@ -5,8 +5,9 @@ import { CliError, usageError } from "./errors.js";
 import * as commands from "./commands.js";
 import { Context, Values } from "./commands.js";
 import * as edit from "./edit.js";
+import * as transfer from "./transfer.js";
 import { getPackageInfo } from "../library/package.js";
-import { ErrorCode } from "../types.js";
+import { ErrorCode, IMPORT_FORMATS } from "../types.js";
 
 type Options = NonNullable<ParseArgsConfig["options"]>;
 
@@ -73,6 +74,16 @@ const COMMANDS: Record<string, Command> = {
     "group rename": { options: { id: ID }, positionals: [1, 2], run: edit.groupRename },
     "group move": { options: { id: ID }, positionals: [1, 2], run: edit.groupMove },
     "group delete": { options: { id: ID, ...PERMANENT }, positionals: [0, 1], run: edit.groupDelete },
+    export: {
+        options: { output: { type: "string" }, force: { type: "boolean" } },
+        positionals: [0, 1],
+        run: transfer.exportCommand
+    },
+    import: {
+        options: { input: { type: "string" }, format: { type: "string" }, group: { type: "string" } },
+        positionals: [0, 1],
+        run: transfer.importCommand
+    },
     "daemon stop": { options: {}, positionals: [0, 0], run: ctx => commands.daemonStop(ctx) },
     help: { options: {}, positionals: [0, Infinity], run: async () => console.log(usage()) }
 };
@@ -112,6 +123,12 @@ export function usage(): string {
         "                              Rename a group",
         "  group move <group> <to>     Move into another group, or to the vault (to: Vault)",
         "  group delete <group>        Move to Trash with its contents (--permanent --yes)",
+        "  export [vault] --output <file>",
+        "                              Buttercup CSV, every password in plain text: a new",
+        "                              file only you can read (--force replaces one)",
+        "  import [vault] --input <file> --format <name>",
+        "                              Into a new group (--group). Formats: " + IMPORT_FORMATS.slice(0, 4).join(", ") + ",",
+        "                              " + IMPORT_FORMATS.slice(4).join(", "),
         "  daemon stop                 Stop the daemon",
         "  help                        This text",
         "",
