@@ -86,8 +86,9 @@ bcup ssh add personal/Keys/Server --lifetime 600 --confirm
 
 ### Scripts
 
-- `--json` prints `{ "version": 1, ... }`; an error is `{ "version": 1, "error": { "code", "message" } }`.
+- Every command takes `--json` and prints `{ "version": 1, ... }`; an error is `{ "version": 1, "error": { "code", "message" } }`. `version` is the format's version: `bcup --version --json` gives the cli's own as `cli`. `help` stays text.
 - Exit codes: 0 ok, 1 error, 2 usage, 3 not found, 4 locked, 5 ambiguous.
+- Nothing waits for a terminal that is not there. Without one, a command that would ask exits 2 and names the flag to use instead: `--password-stdin`, `--stdin`, `--generate` or `--yes`.
 - Master passwords are never taken as arguments, since other users can see a process's arguments. Pipe them in with `--password-stdin`, for example `bcup unlock personal --password-stdin < secret-file`.
 
 ## How it works
