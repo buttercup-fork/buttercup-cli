@@ -176,7 +176,7 @@ export async function unlockVault(id: UUID, masterPassword: string | null): Prom
 }
 
 /** Only these entry fields leave the daemon for list and search (C-058) */
-function summariseEntry(entry: Entry): EntrySummary {
+export function summariseEntry(entry: Entry): EntrySummary {
     return {
         id: entry.id,
         title: entry.getProperty("title") ?? "",
@@ -195,15 +195,19 @@ function groupTree(group: Group): GroupTree {
     };
 }
 
-/** The tree under a group path (titles from the root), with no secret values */
-export async function listTree(id: UUID, groupPath: Array<string> = []): Promise<ListTreeResponse> {
+/** The vault with this id, which must be unlocked */
+export async function getUnlockedSource(id: UUID | undefined): Promise<VaultSource> {
     const source = await getSource(id);
-    if (source.status !== VaultSourceStatus.Unlocked) {
+    if (source.status !== VaultSourceStatus.Unlocked || !source.vault) {
         throw new DaemonError(ErrorCode.Locked, `Vault is locked: ${source.name}`);
     }
-    const vault = source.vault!;
+    return source;
+}
+
+/** The group a path of titles names (null for the vault root): exactly one match per step */
+export function walkGroups(source: VaultSource, groupPath: Array<string>): Group | null {
     let group: Group | null = null;
-    let children: Array<Group> = vault.getGroups();
+    let children: Array<Group> = source.vault!.getGroups();
     const walked: Array<string> = [];
     for (const title of groupPath) {
         walked.push(title);
@@ -221,6 +225,14 @@ export async function listTree(id: UUID, groupPath: Array<string> = []): Promise
         group = matches[0];
         children = group.getGroups();
     }
+    return group;
+}
+
+/** The tree under a group path (titles from the root), with no secret values */
+export async function listTree(id: UUID, groupPath: Array<string> = []): Promise<ListTreeResponse> {
+    const source = await getUnlockedSource(id);
+    const group = walkGroups(source, groupPath);
+    const children = group ? group.getGroups() : source.vault!.getGroups();
     return {
         vault: { id: source.id, name: source.name },
         group: group ? { id: group.id, title: group.getTitle() } : null,

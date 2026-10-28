@@ -24,15 +24,26 @@ bcup vault add ~/vaults/personal.bcup          # add a vault file (asks for its 
 bcup vault add ~/vaults/new.bcup --create      # or make a new one
 bcup list                                      # groups and entries, without secrets
 bcup list personal/Email                       # one group, by path
+bcup search github                             # find entries by title, username or URL
+bcup get personal/Email/GitHub                 # print the password
+bcup get personal/Email/GitHub --field username
+bcup copy personal/Email/GitHub                # copy it; the clipboard is cleared after 30 s
+bcup otp personal/Email/GitHub                 # the current one-time code
+bcup generate --length 24                      # a new random password
 bcup lock --all
 bcup unlock personal
 bcup status
 bcup daemon stop
 ```
 
-Run `bcup help` for every command and option. With one vault, the vault part of a path can be left out (`bcup list Email`).
+Run `bcup help` for every command and option. An entry is `Vault/Group/.../Title`; with one vault, the vault part can be left out (`bcup get Email/GitHub`). When two entries share a title, the cli lists their ids: name one with `--id`.
 
-More commands (`get`, `copy`, `search`, `otp`, `generate`, entry and group editing, import and export, `ssh add`) are being added.
+- `get` and `copy` take `--field`: `password` (the default), `username`, `url`, `notes`, or the name of any other field.
+- `copy` clears the clipboard after 30 seconds (`--clear-after`, 1 to 600), but only if it still holds the copied value. It needs `wl-clipboard` (Wayland), or `xclip` or `xsel` (X11) on Linux. Clipboard history (Windows' Win+V, or a Linux clipboard manager) can keep its own copy.
+- `otp` supports time-based codes (TOTP). An entry with several codes needs `--field`.
+- `search` looks at titles, usernames and URLs only, in unlocked vaults, outside Trash. Every term must match.
+
+More commands (entry and group editing, import and export, `ssh add`) are being added.
 
 ### Scripts
 

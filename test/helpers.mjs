@@ -198,8 +198,9 @@ export async function startDaemon(home, ttlMs = 60000) {
  * Write a vault file with core directly (no cli command creates entries yet):
  * groups "Email" (entry "GitHub" with username, password, URL, notes and an OTP URI),
  * and two root groups both titled "Dup". Returns the secret values for leak checks.
+ * extend(vault), when given, adds more before the save; what it returns is merged in.
  */
-export async function makeFixtureVault(filename, password) {
+export async function makeFixtureVault(filename, password, extend = null) {
     const { Credentials, FileDatasource, Vault, init } = await import("buttercup");
     init();
     const secrets = {
@@ -218,9 +219,10 @@ export async function makeFixtureVault(filename, password) {
         .setProperty("otp", secrets.otp);
     const dupA = vault.createGroup("Dup");
     const dupB = vault.createGroup("Dup");
+    const extra = extend ? extend(vault) : {};
     const datasource = new FileDatasource(Credentials.fromDatasource({ type: "file", path: filename }, password));
     await datasource.save(vault.format.history, Credentials.fromPassword(password));
-    return { secrets, emailID: email.id, githubID: email.getEntries()[0].id, dupIDs: [dupA.id, dupB.id] };
+    return { secrets, emailID: email.id, githubID: email.getEntries()[0].id, dupIDs: [dupA.id, dupB.id], ...extra };
 }
 
 /** Stop a daemon the cli started itself, found through daemon.json */

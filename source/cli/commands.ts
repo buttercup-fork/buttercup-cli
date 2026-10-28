@@ -5,13 +5,19 @@ import { sendMessage } from "../client/request.js";
 import { call, daemonRunning, listVaults } from "./daemon.js";
 import { CliError, usageError } from "./errors.js";
 import { readPassword } from "./password.js";
+import { copyAndClear, findTool } from "./clipboard.js";
+import { DEFAULT_LENGTH, MAX_LENGTH, MIN_LENGTH, generatePassword } from "./generate.js";
 import {
     AddVaultResponse,
     DaemonCommand,
     DatasourceType,
+    EntryRef,
     EntrySummary,
     ErrorCode,
+    GetFieldResponse,
+    GetOTPResponse,
     GroupTree,
+    SearchResponse,
     ListTreeResponse,
     LockSourcesResponse,
     UnlockSourceResponse,
@@ -163,6 +169,79 @@ export async function vaultRemove(ctx: Context, [name]: Array<string>) {
     const vault = pickVault(await listVaults(), name, "vault remove");
     await call(DaemonCommand.RemoveSources, { id: vault.id });
     output(ctx, { removed: { id: vault.id, name: vault.name } }, () => console.log(`Removed ${vault.name} (the file stays)`));
+}
+
+/** An entry by "Vault/Group/.../Title" or by --id, never both */
+async function entryRef([target]: Array<string>, values: Values, command: string): Promise<EntryRef> {
+    const id = typeof values.id === "string" ? values.id : undefined;
+    if (id !== undefined && target !== undefined) throw usageError("Name the entry by path or by --id, not both");
+    if (id !== undefined) {
+        if (id.trim() === "") throw usageError("--id needs an entry id");
+        return { entryID: id };
+    }
+    if (target === undefined) throw usageError(`Name an entry: bcup ${command} Vault/Group/Title, or --id <entry id>`);
+    const { vault, groups } = resolvePath(await listVaults(), target, command);
+    if (groups.length < 2) throw usageError(`An entry path needs a group: bcup ${command} Vault/Group/Title`);
+    return { id: vault.id, path: groups };
+}
+
+const fieldOf = (values: Values): string | undefined => (typeof values.field === "string" ? values.field : undefined);
+
+export async function get(ctx: Context, positionals: Array<string>, values: Values) {
+    const ref = await entryRef(positionals, values, "get");
+    const result = await call<GetFieldResponse>(DaemonCommand.GetField, { ...ref, field: fieldOf(values) ?? "password" });
+    output(ctx, result, () => process.stdout.write(`${result.value}\n`));
+}
+
+export async function copy(ctx: Context, positionals: Array<string>, values: Values) {
+    const clearAfterText = typeof values["clear-after"] === "string" ? values["clear-after"] : "30";
+    const clearAfter = /^\d{1,3}$/.test(clearAfterText) ? Number(clearAfterText) : NaN;
+    if (!(clearAfter >= 1 && clearAfter <= 600)) throw usageError("--clear-after takes 1 to 600 seconds");
+    const tool = findTool();
+    if (!tool) {
+        throw new CliError(
+            ErrorCode.Error,
+            "No clipboard tool found: install wl-clipboard (Wayland), xclip or xsel (X11), or use bcup get"
+        );
+    }
+    const ref = await entryRef(positionals, values, "copy");
+    const { value, ...result } = await call<GetFieldResponse>(DaemonCommand.GetField, { ...ref, field: fieldOf(values) ?? "password" });
+    await copyAndClear(tool, value, clearAfter);
+    output(ctx, { ...result, copied: true, clearAfter }, () =>
+        console.log(`Copied the ${result.field} of ${result.entry.title}; the clipboard is cleared in ${clearAfter} s`)
+    );
+}
+
+export async function otp(ctx: Context, positionals: Array<string>, values: Values) {
+    const ref = await entryRef(positionals, values, "otp");
+    const field = fieldOf(values);
+    const result = await call<GetOTPResponse>(DaemonCommand.GetOTP, field === undefined ? ref : { ...ref, field });
+    output(ctx, result, () => process.stdout.write(`${result.code}\n`));
+}
+
+export async function search(ctx: Context, terms: Array<string>) {
+    if (terms.some(term => term.trim() === "")) throw usageError("A search term must not be empty");
+    const result = await call<SearchResponse>(DaemonCommand.Search, { terms });
+    output(ctx, result, () => {
+        if (result.results.length === 0) console.log("No matches");
+        for (const { path: entryPath, entry } of result.results) {
+            const extra = [entry.username, entry.url].filter(Boolean).map(item => chalk.dim(item as string));
+            console.log(`${entryPath}${extra.length ? "  " + extra.join("  ") : ""}`);
+        }
+        if (result.skipped.length > 0) {
+            console.error(`Not searched (locked): ${result.skipped.map(vault => vault.name).join(", ")}`);
+        }
+    });
+}
+
+export async function generate(ctx: Context, _positionals: Array<string>, values: Values) {
+    const lengthText = typeof values.length === "string" ? values.length : `${DEFAULT_LENGTH}`;
+    const length = /^\d{1,4}$/.test(lengthText) ? Number(lengthText) : NaN;
+    if (!(length >= MIN_LENGTH && length <= MAX_LENGTH)) {
+        throw usageError(`--length takes ${MIN_LENGTH} to ${MAX_LENGTH}`);
+    }
+    const password = generatePassword(length, values["no-symbols"] !== true);
+    output(ctx, { password, length }, () => process.stdout.write(`${password}\n`));
 }
 
 export async function daemonStop(ctx: Context) {

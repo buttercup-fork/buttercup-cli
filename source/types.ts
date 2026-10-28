@@ -4,10 +4,13 @@ export type UUID = string;
 
 export enum DaemonCommand {
     AddVault = "add-vault",
+    GetField = "get-field",
+    GetOTP = "get-otp",
     ListSources = "list-sources",
     ListTree = "list-tree",
     LockSources = "lock-sources",
     RemoveSources = "remove-sources",
+    Search = "search",
     Shutdown = "shutdown",
     UnlockSource = "unlock-source"
 }
@@ -82,6 +85,63 @@ export interface ListTreeResponse {
     entries: Array<EntrySummary>;
 }
 
+/**
+ * One entry: by vault id and path (group titles, then the entry title), or by entry id
+ * (in that vault, or in any unlocked vault when id is left out)
+ */
+export interface EntryRef {
+    id?: UUID;
+    path?: Array<string>;
+    entryID?: UUID;
+}
+
+export interface GetFieldPayload extends EntryRef {
+    /** password, username, url, notes, or the exact name of another property */
+    field: string;
+}
+
+export interface EntryFoundIn {
+    vault: { id: UUID; name: string };
+    entry: { id: UUID; title: string };
+}
+
+/** One field of one entry, and nothing else (C-058) */
+export interface GetFieldResponse extends EntryFoundIn {
+    field: string;
+    value: string;
+}
+
+export interface GetOTPPayload extends EntryRef {
+    /** The property holding the OTP URI; needed when an entry has several */
+    field?: string;
+}
+
+/** The current code only: the OTP secret stays in the daemon */
+export interface GetOTPResponse extends EntryFoundIn {
+    field: string;
+    code: string;
+    period: number;
+    /** Seconds until the code changes */
+    remaining: number;
+}
+
+export interface SearchPayload {
+    terms: Array<string>;
+}
+
+export interface SearchResult {
+    vault: { id: UUID; name: string };
+    /** "Vault/Group/.../Title" */
+    path: string;
+    entry: EntrySummary;
+}
+
+export interface SearchResponse {
+    results: Array<SearchResult>;
+    /** Locked vaults, which were not searched */
+    skipped: Array<{ id: UUID; name: string }>;
+}
+
 export interface LockSourcesPayload {
     all?: boolean;
     id?: UUID;
@@ -111,14 +171,32 @@ export interface UnlockSourceResponse {
 
 export interface DaemonRequest {
     type: DaemonCommand;
-    payload?: AddVaultPayload | ListSourcesPayload | ListTreePayload | LockSourcesPayload | RemoveSourcesPayload | UnlockSourcePayload;
+    payload?:
+        | AddVaultPayload
+        | GetFieldPayload
+        | GetOTPPayload
+        | ListSourcesPayload
+        | ListTreePayload
+        | LockSourcesPayload
+        | RemoveSourcesPayload
+        | SearchPayload
+        | UnlockSourcePayload;
 }
 
 export interface DaemonResponse {
     status: DaemonResponseStatus;
     error?: string;
     code?: ErrorCode;
-    payload?: AddVaultResponse | ListSourcesResponse | ListTreeResponse | LockSourcesResponse | RemoveSourcesResponse | UnlockSourceResponse;
+    payload?:
+        | AddVaultResponse
+        | GetFieldResponse
+        | GetOTPResponse
+        | ListSourcesResponse
+        | ListTreeResponse
+        | LockSourcesResponse
+        | RemoveSourcesResponse
+        | SearchResponse
+        | UnlockSourceResponse;
 }
 
 export interface VaultDescription {

@@ -25,9 +25,20 @@ const GLOBAL_OPTIONS: Options = {
 
 const PASSWORD_STDIN: Options = { "password-stdin": { type: "boolean" } };
 
+const ENTRY: Options = { field: { type: "string" }, id: { type: "string" } };
+
 const COMMANDS: Record<string, Command> = {
     status: { options: {}, positionals: [0, 0], run: ctx => commands.status(ctx) },
     list: { options: {}, positionals: [0, 1], run: commands.list },
+    get: { options: ENTRY, positionals: [0, 1], run: commands.get },
+    copy: { options: { ...ENTRY, "clear-after": { type: "string" } }, positionals: [0, 1], run: commands.copy },
+    otp: { options: ENTRY, positionals: [0, 1], run: commands.otp },
+    search: { options: {}, positionals: [1, Infinity], run: (ctx, terms) => commands.search(ctx, terms) },
+    generate: {
+        options: { length: { type: "string" }, "no-symbols": { type: "boolean" } },
+        positionals: [0, 0],
+        run: commands.generate
+    },
     unlock: { options: PASSWORD_STDIN, positionals: [0, 1], run: commands.unlock },
     lock: { options: { all: { type: "boolean" } }, positionals: [0, 1], run: commands.lock },
     "vault add": {
@@ -54,6 +65,11 @@ export function usage(): string {
         "Commands:",
         "  status                      The daemon and your vaults",
         "  list [vault/group/...]      Groups and entries, without secrets",
+        "  get <entry>                 Print one field (--field: password by default)",
+        "  copy <entry>                Copy one field; cleared after 30 s (--clear-after)",
+        "  otp <entry>                 Print the current one-time code",
+        "  search <term...>            Find entries by title, username or URL",
+        "  generate                    A new password (--length 8 to 1024, --no-symbols)",
         "  unlock [vault]              Unlock a vault",
         "  lock [vault] | --all        Lock a vault, or every vault",
         "  vault add <file>            Add a vault file (--create makes a new one; --name)",
@@ -65,11 +81,14 @@ export function usage(): string {
         "Options:",
         "  --json                      Machine-readable output: { \"version\": 1, ... }",
         "  --password-stdin            Read the master password from stdin (never pass it as an argument)",
+        "  --field <name>              password, username, url, notes, or another field's name",
+        "  --id <entry id>             Name an entry by its id instead of its path",
         "  -h, --help                  This text",
         "  -v, --version               The version",
         "  --verbose                   Error details",
         "",
-        "The vault part of a path can be left out when you have one vault.",
+        "An entry is Vault/Group/.../Title. The vault part of a path can be left out when",
+        "you have one vault.",
         "Exit codes: 0 ok, 1 error, 2 usage, 3 not found, 4 locked, 5 ambiguous."
     ].join("\n");
 }
