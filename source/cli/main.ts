@@ -94,6 +94,9 @@ const COMMANDS: Record<string, Command> = {
     help: { options: {}, positionals: [0, Infinity], run: async () => console.log(usage()) }
 };
 
+/** Every command name (the scripting test checks each one gives JSON) */
+export const COMMAND_NAMES = Object.keys(COMMANDS);
+
 /** Commands with a second word */
 const GROUPS = new Set(["vault", "daemon", "entry", "group", "ssh"]);
 
@@ -142,7 +145,7 @@ export function usage(): string {
         "  help                        This text",
         "",
         "Options:",
-        "  --json                      Machine-readable output: { \"version\": 1, ... }",
+        "  --json                      Machine-readable output: { \"version\": 1, ... } (not help)",
         "  --password-stdin            Read the master password from stdin (never pass it as an argument)",
         "  --field <name>              password, username, url, notes, or another field's name",
         "  --id <id>                   Name an entry or group by its id instead of its path",
@@ -178,7 +181,11 @@ async function run(args: Array<string>, ctx: Context): Promise<void> {
     if (first === -1) {
         const { values } = parse(args, {});
         ctx.json = values.json === true;
-        if (values.version) return console.log(getPackageInfo().version);
+        if (values.version) {
+            // `version` in JSON is the format's version, so the cli's own is `cli`
+            const { version } = getPackageInfo();
+            return commands.output(ctx, { cli: version }, () => console.log(version));
+        }
         if (values.help) return console.log(usage());
         if (ctx.json) return commands.status(ctx);
         return welcome(ctx);
