@@ -52,6 +52,23 @@ export async function confirmOrYes(yes: boolean, question: string): Promise<void
     if (!ok) throw new CliError(ErrorCode.Error, "Cancelled");
 }
 
+/**
+ * The master password and a WebDAV password (C-059): two hidden prompts on a terminal,
+ * or two lines of stdin, master first
+ */
+export async function readPasswordPair({ fromStdin, confirm = false }: PasswordOptions): Promise<[string, string]> {
+    if (fromStdin) {
+        const [master = "", second = ""] = (await readStdin()).split(/\r?\n/);
+        if (master.length === 0) throw usageError("No password on stdin");
+        if (second.length === 0) throw usageError("No WebDAV password on the second line of stdin");
+        return [master, second];
+    }
+    const master = await readPassword({ fromStdin: false, confirm });
+    const webdav = await prompt("WebDAV password:");
+    if (webdav.length === 0) throw usageError("The WebDAV password must not be empty");
+    return [master, webdav];
+}
+
 export async function readPassword({ fromStdin, confirm = false }: PasswordOptions): Promise<string> {
     if (fromStdin) {
         // The first line; a trailing newline from `echo` or a file is not part of it

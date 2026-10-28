@@ -43,15 +43,24 @@ export enum ErrorCode {
 }
 
 export enum DatasourceType {
-    File = "file"
+    File = "file",
+    WebDAV = "webdav"
 }
 
 export interface AddVaultPayload {
     initialise?: boolean;
     masterPassword: string;
     name: string;
+    /** A file vault's absolute path */
     path?: string | null;
     type: DatasourceType;
+    /** A WebDAV vault's URL (C-059); the daemon splits it */
+    url?: string;
+    /** WebDAV sign-in; both or neither */
+    username?: string;
+    password?: string;
+    /** Plain http to another computer, accepted with --allow-http */
+    allowInsecure?: boolean;
 }
 
 export interface AddVaultResponse {
