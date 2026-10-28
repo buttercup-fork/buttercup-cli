@@ -1,13 +1,12 @@
 import { stopDaemon } from "./app.js";
 import { renewTimer, stopTimer } from "./timer.js";
 import {
-    VaultNotFoundError,
+    DaemonError,
     addVault,
-    findSource,
-    getVaultFacade,
     getVaultsList,
+    listTree,
     lockAllVaults,
-    lockVaults,
+    lockVault,
     removeAllVaults,
     removeVault,
     unlockVault
@@ -19,12 +18,14 @@ import {
     DaemonRequest,
     DaemonResponse,
     DaemonResponseStatus,
+    ErrorCode,
     ListSourcesResponse,
+    ListTreePayload,
     LockSourcesPayload,
+    LockSourcesResponse,
     RemoveSourcesPayload,
+    RemoveSourcesResponse,
     UnlockSourcePayload,
-    VaultContentsPayload,
-    VaultContentsResponse,
     VaultDescription
 } from "../types.js";
 
@@ -32,16 +33,19 @@ export async function handleCommand(request: DaemonRequest): Promise<DaemonRespo
     try {
         return await routeCommand(request);
     } catch (err) {
-        const message = (err as Error).message;
+        if (err instanceof DaemonError) {
+            return { status: DaemonResponseStatus.Error, code: err.code, error: err.message };
+        }
         return {
             status: DaemonResponseStatus.Error,
-            error: err instanceof VaultNotFoundError ? message : `Command failed: ${message}`
+            code: ErrorCode.Error,
+            error: `Command failed: ${(err as Error).message}`
         };
     }
 }
 
-function error(message: string): DaemonResponse {
-    return { status: DaemonResponseStatus.Error, error: message };
+function ok(payload?: DaemonResponse["payload"]): DaemonResponse {
+    return payload === undefined ? { status: DaemonResponseStatus.OK } : { status: DaemonResponseStatus.OK, payload };
 }
 
 async function routeCommand(request: DaemonRequest): Promise<DaemonResponse> {
@@ -50,66 +54,41 @@ async function routeCommand(request: DaemonRequest): Promise<DaemonResponse> {
     switch (request.type) {
         case DaemonCommand.AddVault: {
             const source = await addVault(payload as AddVaultPayload);
-            const resp: AddVaultResponse = { sourceID: source.id };
-            return { status: DaemonResponseStatus.OK, payload: resp };
+            return ok({ sourceID: source.id } as AddVaultResponse);
         }
-        case DaemonCommand.GetVaultContents: {
-            const source = await findSource(payload as VaultContentsPayload);
-            if (!source) return error("No target found for vault contents");
-            const facade = await getVaultFacade(source);
-            return { status: DaemonResponseStatus.OK, payload: { vault: facade } as VaultContentsResponse };
-        }
-        case DaemonCommand.ListSources: {
-            const sources = await getVaultsList();
-            const resp: ListSourcesResponse = { sources };
-            return { status: DaemonResponseStatus.OK, payload: resp };
+        case DaemonCommand.ListSources:
+            return ok({ sources: await getVaultsList() } as ListSourcesResponse);
+        case DaemonCommand.ListTree: {
+            const { id, path = [] } = payload as ListTreePayload;
+            if (!Array.isArray(path) || path.some(part => typeof part !== "string")) {
+                throw new DaemonError(ErrorCode.Usage, "path must be a list of group titles");
+            }
+            return ok(await listTree(id, path));
         }
         case DaemonCommand.LockSources: {
-            const { all, ...target } = payload as LockSourcesPayload;
-            let items: Array<VaultDescription>;
-            if (all) {
-                items = await lockAllVaults();
-            } else {
-                const source = await findSource(target);
-                if (!source) return error("No target specified for locking");
-                items = await lockVaults([source.id]);
-            }
-            return {
-                status: DaemonResponseStatus.OK,
-                payload: {
-                    lockedIDs: items.map(item => item.id),
-                    lockedIndexes: items.map(item => item.index)
-                }
-            };
+            const { all, id } = payload as LockSourcesPayload;
+            const items: Array<VaultDescription> = all ? await lockAllVaults() : [await lockVault(id as string)];
+            return ok({ lockedIDs: items.map(item => item.id) } as LockSourcesResponse);
         }
         case DaemonCommand.RemoveSources: {
-            const { all, ...target } = payload as RemoveSourcesPayload;
-            let items: Array<VaultDescription>;
-            if (all) {
-                items = await removeAllVaults();
-            } else {
-                const source = await findSource(target);
-                if (!source) return error("No target specified for removal");
-                items = [await removeVault(source.id)];
-            }
-            return {
-                status: DaemonResponseStatus.OK,
-                payload: { removedIDs: items.map(item => item.id) }
-            };
+            const { all, id } = payload as RemoveSourcesPayload;
+            const items = all ? await removeAllVaults() : [await removeVault(id as string)];
+            return ok({ removedIDs: items.map(item => item.id) } as RemoveSourcesResponse);
         }
         case DaemonCommand.Shutdown:
             stopTimer();
             // Answer first; the server closes every connection when it stops
             setTimeout(() => void stopDaemon(), 50);
-            return { status: DaemonResponseStatus.OK };
+            return ok();
         case DaemonCommand.UnlockSource: {
-            const { masterPassword = null, ...target } = payload as UnlockSourcePayload;
-            const source = await findSource(target);
-            if (!source) return error("No target specified for unlocking");
-            const vault = await unlockVault(source.id, masterPassword);
-            return { status: DaemonResponseStatus.OK, payload: { vault } };
+            const { id, masterPassword = null } = payload as UnlockSourcePayload;
+            return ok({ vault: await unlockVault(id as string, masterPassword) });
         }
         default:
-            return error(`Invalid command: ${request.type}`);
+            return {
+                status: DaemonResponseStatus.Error,
+                code: ErrorCode.Usage,
+                error: `Invalid command: ${request.type}`
+            };
     }
 }
