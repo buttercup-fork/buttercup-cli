@@ -36,6 +36,8 @@
   },
   "homepage": "https://github.com/buttercup-fork/buttercup-cli#readme",
   "dependencies": {
+    "@buttercup/exporter": "git+https://github.com/buttercup-fork/buttercup-exporter.git#master",
+    "@buttercup/importer": "git+https://github.com/buttercup-fork/buttercup-importer.git#master",
     "boxen": "^9.0.0",
     "buttercup": "git+https://github.com/buttercup-fork/buttercup-core.git#master",
     "chalk": "^6.0.1",

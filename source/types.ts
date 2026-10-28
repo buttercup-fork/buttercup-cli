@@ -10,6 +10,8 @@ export enum DaemonCommand {
     EntryMove = "entry-move",
     EntrySet = "entry-set",
     EntryUnset = "entry-unset",
+    ExportVault = "export-vault",
+    ImportFile = "import-file",
     GroupCreate = "group-create",
     GroupDelete = "group-delete",
     GroupMove = "group-move",
@@ -230,6 +232,47 @@ export interface GroupChangeResponse {
     deleted?: Deleted;
 }
 
+/** import --format names (step 3d), one per importer of the importer fork */
+export const IMPORT_FORMATS = [
+    "bitwarden",
+    "buttercup-csv",
+    "csv",
+    "keepass-xml",
+    "keepassxc-csv",
+    "keeper",
+    "lastpass",
+    "1password-1pif",
+    "1password-1pux"
+] as const;
+
+export type ImportFormat = (typeof IMPORT_FORMATS)[number];
+
+export interface ExportVaultPayload {
+    id: UUID;
+}
+
+/** Buttercup CSV: every value in plain text. The cli writes it, never prints it */
+export interface ExportVaultResponse {
+    vault: { id: UUID; name: string };
+    csv: string;
+}
+
+export interface ImportFilePayload {
+    id: UUID;
+    /** Absolute */
+    path: string;
+    format: ImportFormat;
+    /** The new root group that takes the import */
+    group: string;
+}
+
+export interface ImportFileResponse {
+    vault: { id: UUID; name: string };
+    group: { id: UUID; title: string };
+    path: string;
+    imported: { groups: number; entries: number };
+}
+
 export interface LockSourcesPayload {
     all?: boolean;
     id?: UUID;
@@ -267,6 +310,8 @@ export interface DaemonRequest {
         | EntryMovePayload
         | EntrySetPayload
         | EntryUnsetPayload
+        | ExportVaultPayload
+        | ImportFilePayload
         | GroupCreatePayload
         | GroupDeletePayload
         | GroupMovePayload
@@ -288,6 +333,8 @@ export interface DaemonResponse {
     payload?:
         | AddVaultResponse
         | EntryChangeResponse
+        | ExportVaultResponse
+        | ImportFileResponse
         | GroupChangeResponse
         | GetFieldResponse
         | GetOTPResponse
