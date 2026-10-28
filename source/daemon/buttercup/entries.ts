@@ -17,28 +17,28 @@ import {
 } from "../../types.js";
 
 /** The cli's names for the standard properties; any other name is a property as it is */
-const STANDARD_FIELDS: Record<string, Array<string>> = {
+export const STANDARD_FIELDS: Record<string, Array<string>> = {
     password: ["password"],
     username: ["username"],
     url: ["URL", "url"],
     notes: ["notes"]
 };
 
-const isText = (value: unknown): value is string => typeof value === "string" && value.length > 0;
+export const isText = (value: unknown): value is string => typeof value === "string" && value.length > 0;
 
-interface Found {
+export interface Found {
     source: VaultSource;
     entry: Entry;
 }
 
-function foundIn({ source, entry }: Found): EntryFoundIn {
+export function foundIn({ source, entry }: Found): EntryFoundIn {
     return {
         vault: { id: source.id, name: source.name },
         entry: { id: entry.id, title: entry.getProperty("title") ?? "" }
     };
 }
 
-async function findEntry(ref: EntryRef): Promise<Found> {
+export async function findEntry(ref: EntryRef): Promise<Found> {
     const { id, path, entryID } = ref;
     if (entryID !== undefined) {
         if (!isText(entryID)) throw new DaemonError(ErrorCode.Usage, "entryID must be a string");

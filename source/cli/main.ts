@@ -4,6 +4,7 @@ import chalk from "chalk";
 import { CliError, usageError } from "./errors.js";
 import * as commands from "./commands.js";
 import { Context, Values } from "./commands.js";
+import * as edit from "./edit.js";
 import { getPackageInfo } from "../library/package.js";
 import { ErrorCode } from "../types.js";
 
@@ -25,7 +26,13 @@ const GLOBAL_OPTIONS: Options = {
 
 const PASSWORD_STDIN: Options = { "password-stdin": { type: "boolean" } };
 
-const ENTRY: Options = { field: { type: "string" }, id: { type: "string" } };
+const ID = { type: "string" } as const;
+
+const ENTRY: Options = { field: { type: "string" }, id: ID };
+
+const GENERATE: Options = { generate: { type: "boolean" }, length: { type: "string" }, "no-symbols": { type: "boolean" } };
+
+const PERMANENT: Options = { permanent: { type: "boolean" }, yes: { type: "boolean" } };
 
 const COMMANDS: Record<string, Command> = {
     status: { options: {}, positionals: [0, 0], run: ctx => commands.status(ctx) },
@@ -48,12 +55,30 @@ const COMMANDS: Record<string, Command> = {
     },
     "vault list": { options: {}, positionals: [0, 0], run: ctx => commands.vaultList(ctx) },
     "vault remove": { options: {}, positionals: [1, 1], run: commands.vaultRemove },
+    "entry add": {
+        options: { ...PASSWORD_STDIN, ...GENERATE, username: { type: "string" }, url: { type: "string" } },
+        positionals: [1, 1],
+        run: edit.entryAdd
+    },
+    "entry edit": {
+        options: { id: ID, title: { type: "string" }, username: { type: "string" }, url: { type: "string" } },
+        positionals: [0, 1],
+        run: edit.entryEdit
+    },
+    "entry set": { options: { id: ID, stdin: { type: "boolean" }, ...GENERATE }, positionals: [1, 2], run: edit.entrySet },
+    "entry unset": { options: { id: ID }, positionals: [1, 2], run: edit.entryUnset },
+    "entry move": { options: { id: ID }, positionals: [1, 2], run: edit.entryMove },
+    "entry delete": { options: { id: ID, ...PERMANENT }, positionals: [0, 1], run: edit.entryDelete },
+    "group add": { options: {}, positionals: [1, 1], run: edit.groupAdd },
+    "group rename": { options: { id: ID }, positionals: [1, 2], run: edit.groupRename },
+    "group move": { options: { id: ID }, positionals: [1, 2], run: edit.groupMove },
+    "group delete": { options: { id: ID, ...PERMANENT }, positionals: [0, 1], run: edit.groupDelete },
     "daemon stop": { options: {}, positionals: [0, 0], run: ctx => commands.daemonStop(ctx) },
     help: { options: {}, positionals: [0, Infinity], run: async () => console.log(usage()) }
 };
 
 /** Commands with a second word */
-const GROUPS = new Set(["vault", "daemon"]);
+const GROUPS = new Set(["vault", "daemon", "entry", "group"]);
 
 export function usage(): string {
     return [
@@ -75,6 +100,18 @@ export function usage(): string {
         "  vault add <file>            Add a vault file (--create makes a new one; --name)",
         "  vault list                  List your vaults",
         "  vault remove <vault>        Forget a vault (the file stays)",
+        "  entry add <entry>           New login (--username, --url; password: --password-stdin,",
+        "                              --generate, or asked)",
+        "  entry edit <entry>          Change --title, --username or --url",
+        "  entry set <entry> <field>   Set any field (--stdin, --generate, or asked)",
+        "  entry unset <entry> <field> Remove a field",
+        "  entry move <entry> <group>  Move to another group in the same vault",
+        "  entry delete <entry>        Move to Trash (--permanent --yes: for good)",
+        "  group add <group>           New group (Vault/Parent/.../Title)",
+        "  group rename <group> <title>",
+        "                              Rename a group",
+        "  group move <group> <to>     Move into another group, or to the vault (to: Vault)",
+        "  group delete <group>        Move to Trash with its contents (--permanent --yes)",
         "  daemon stop                 Stop the daemon",
         "  help                        This text",
         "",
@@ -82,7 +119,7 @@ export function usage(): string {
         "  --json                      Machine-readable output: { \"version\": 1, ... }",
         "  --password-stdin            Read the master password from stdin (never pass it as an argument)",
         "  --field <name>              password, username, url, notes, or another field's name",
-        "  --id <entry id>             Name an entry by its id instead of its path",
+        "  --id <id>                   Name an entry or group by its id instead of its path",
         "  -h, --help                  This text",
         "  -v, --version               The version",
         "  --verbose                   Error details",

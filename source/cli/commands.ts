@@ -32,7 +32,7 @@ export type Values = Record<string, string | boolean | undefined>;
 
 const JSON_VERSION = 1;
 
-function output(ctx: Context, data: object, text: () => void) {
+export function output(ctx: Context, data: object, text: () => void) {
     if (ctx.json) {
         console.log(JSON.stringify({ version: JSON_VERSION, ...data }, undefined, 2));
     } else {
@@ -67,7 +67,7 @@ function pickVault(vaults: Array<VaultDescription>, name: string | undefined, co
  * "Vault/Group/Sub": the vault part may be left out when there is one vault.
  * Returns the vault and the group titles below it.
  */
-function resolvePath(vaults: Array<VaultDescription>, target: string | undefined, command: string): { vault: VaultDescription; groups: Array<string> } {
+export function resolvePath(vaults: Array<VaultDescription>, target: string | undefined, command: string): { vault: VaultDescription; groups: Array<string> } {
     const parts = (target ?? "").split("/").filter(part => part.length > 0);
     if (parts.length > 0) {
         const named = vaults.find(vault => vault.name === parts[0]);
@@ -172,7 +172,7 @@ export async function vaultRemove(ctx: Context, [name]: Array<string>) {
 }
 
 /** An entry by "Vault/Group/.../Title" or by --id, never both */
-async function entryRef([target]: Array<string>, values: Values, command: string): Promise<EntryRef> {
+export async function entryRef([target]: Array<string>, values: Values, command: string): Promise<EntryRef> {
     const id = typeof values.id === "string" ? values.id : undefined;
     if (id !== undefined && target !== undefined) throw usageError("Name the entry by path or by --id, not both");
     if (id !== undefined) {
@@ -234,13 +234,19 @@ export async function search(ctx: Context, terms: Array<string>) {
     });
 }
 
-export async function generate(ctx: Context, _positionals: Array<string>, values: Values) {
+/** A password from --length and --no-symbols */
+export function generateFromOptions(values: Values): string {
     const lengthText = typeof values.length === "string" ? values.length : `${DEFAULT_LENGTH}`;
     const length = /^\d{1,4}$/.test(lengthText) ? Number(lengthText) : NaN;
     if (!(length >= MIN_LENGTH && length <= MAX_LENGTH)) {
         throw usageError(`--length takes ${MIN_LENGTH} to ${MAX_LENGTH}`);
     }
-    const password = generatePassword(length, values["no-symbols"] !== true);
+    return generatePassword(length, values["no-symbols"] !== true);
+}
+
+export async function generate(ctx: Context, _positionals: Array<string>, values: Values) {
+    const password = generateFromOptions(values);
+    const length = password.length;
     output(ctx, { password, length }, () => process.stdout.write(`${password}\n`));
 }
 
