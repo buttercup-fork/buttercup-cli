@@ -252,6 +252,30 @@ describe("WebDAV vaults (4a)", () => {
         }
     });
 
+    test("a redirect to the same host on another port carries no sign-in (B-710)", async () => {
+        // Another port is another origin: another service may listen there
+        const other = await startWebDAVServer();
+        const hop = await startWebDAVServer({
+            username: DAV_USER,
+            password: DAV_PASSWORD,
+            intercept: (req, res, urlPath) => {
+                res.writeHead(302, { Location: `http://127.0.0.1:${other.port}${urlPath}` }).end();
+                return true;
+            }
+        });
+        try {
+            await cli(["vault", "add", `${hop.url}/hop.bcup`, "--username", DAV_USER, "--name", "hop", "--password-stdin"], {
+                input: BOTH_IN
+            });
+            assert.ok(hop.requests.length > 0, "the first server got no request");
+            assert.ok(other.requests.length > 0, "the redirect was not followed, so the test proves nothing");
+            for (const item of other.requests) assert.equal(item.auth, null, "the sign-in went to the other port");
+        } finally {
+            await hop.close();
+            await other.close();
+        }
+    });
+
     describe("plain http to another computer", { skip: !nonLoopbackIPv4() && "no IPv4 address but loopback" }, () => {
         let lan;
 

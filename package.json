@@ -51,5 +51,8 @@
     "@types/ms": "^2.1.0",
     "@types/node": "^22.20.4",
     "typescript": "^6.0.3"
+  },
+  "overrides": {
+    "@buttercup/fetch": "git+https://github.com/buttercup-fork/fetch.git#master"
   }
 }
