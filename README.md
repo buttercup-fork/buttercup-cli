@@ -1,3 +1,11 @@
+<h1 align="center">
+  <br/>
+  <img src="images/cli.svg" alt="Buttercup CLI">
+  <br/>
+  <br/>
+  <br/>
+</h1>
+
 # Buttercup CLI
 
 **CodeKunde fork** of [buttercup/buttercup-cli](https://github.com/buttercup/buttercup-cli), rebuilt on the current Buttercup core. Work in progress: not on npm and not released yet.
@@ -37,6 +45,7 @@ bcup otp personal/Email/GitHub                 # the current one-time code
 bcup generate --length 24                      # a new random password
 bcup run --env personal/Dev/MyApp -- npm start # a program with vault secrets as variables
 bcup inject -i config.yml.tpl -o config.yml    # fill {{ bcup://... }} placeholders
+bcup setup gh personal/Tokens/GitHub           # print a gh function that takes its token from the vault
 bcup lock --all
 bcup unlock personal
 bcup status
@@ -119,6 +128,7 @@ bcup run --env-file .env -- ./deploy.sh             # .env: DB_PASSWORD=bcup://p
 - If two of them set the same variable, `--env` wins over `--env-file`, which wins over your environment. Two `--env` entries that set one variable is an error (exit 5).
 - Every value is fetched in one request before the program starts. If anything is missing or a vault is locked, the program does not start (exit 3 or 4), and the message names the variable, never its value.
 - The program starts without a shell, and its exit code is `bcup run`'s. A program ended by a signal gives 128 plus the signal's number. Ctrl+C, `SIGTERM` and `SIGHUP` reach the program.
+- PowerShell drops a bare `--` when it calls a script, and npm installs `bcup` on Windows as one (`bcup.ps1`). In PowerShell, write it quoted: `bcup run --env x '--' npm start`.
 - Everything after `--` is the program's, `--json` included. Your shell expands variables before bcup starts, so `bcup run --env x -- echo $API_KEY` prints your shell's `API_KEY`, not the vault's: run `bcup run --env x -- sh -c 'echo "$API_KEY"'` instead.
 - The program is looked up in the folders on your `PATH`, never in the current folder; give a path (`./deploy.sh`) to run one from there.
 - Windows: `.exe` and `.com` programs run directly. `npm`, `npx`, `pnpm` and `yarn` are `.cmd` files, which only run through `cmd.exe`: allow that with `--allow-batch`. bcup then escapes every argument for `cmd.exe`, and refuses an argument with `%`, `!` or a line break, which `cmd.exe` would expand.
@@ -139,6 +149,45 @@ bcup env show personal/Dev/MyApp --reveal                  # NAME=value lines
 - A new entry needs `--create`, so a typo in the path does not make one. A variable the entry already has with another value is refused unless `--replace`, and then nothing is imported. Variables the file does not name stay as they are.
 - Refused before anything is saved: names of built-in fields (`title`, `username`, `password`, `URL`, `notes`), `bcup://` values (keep references in an env file for `bcup run --env-file`), and files over 1 MiB.
 - `env show` prints names only. `--reveal` prints `NAME=value` lines that `--env-file` reads back to the same values. A value with a line break cannot be one line, so it is shown only with `--json`.
+
+### Tokens for command-line tools
+
+A preset says which environment variable a tool reads its token from, so the token stays in your vault instead of the tool's own config file. `bcup setup` prints a shell function for your shell's startup file; from then on the tool gets the token from the vault each time it runs:
+
+```sh
+bcup setup gh personal/Tokens/GitHub --shell bash   # prints the function for ~/.bashrc
+gh pr list                                          # runs as bcup run --preset gh --entry personal/Tokens/GitHub -- gh pr list
+bcup run --preset aws --entry personal/Tokens/AWS -- aws s3 ls   # or without a function
+bcup preset list                                    # the presets
+```
+
+| Preset | Program | Variables (entry field) |
+|---|---|---|
+| `gh` | `gh` | `GH_TOKEN` (password) |
+| `gh-enterprise` | `gh` | `GH_ENTERPRISE_TOKEN` (password) |
+| `glab` | `glab` | `GITLAB_TOKEN` (password) |
+| `aws` | `aws` | `AWS_ACCESS_KEY_ID` (username), `AWS_SECRET_ACCESS_KEY` (password), `AWS_SESSION_TOKEN` (field `AWS_SESSION_TOKEN`, if the entry has it) |
+| `npm` | `npm` | `NPM_TOKEN` (password); only for `publish`, `unpublish`, `deprecate`, `dist-tag`, `access`, `owner`, `whoami` |
+| `cargo` | `cargo` | `CARGO_REGISTRY_TOKEN` (password); only for `publish`, `yank`, `owner` |
+| `twine` | `twine` | `TWINE_PASSWORD` (password), `TWINE_USERNAME` (username, if any); only for `upload` |
+| `wrangler` | `wrangler` | `CLOUDFLARE_API_TOKEN` (password), `CLOUDFLARE_ACCOUNT_ID` (field `CLOUDFLARE_ACCOUNT_ID`, if any) |
+| `doctl` | `doctl` | `DIGITALOCEAN_ACCESS_TOKEN` (password) |
+| `flyctl` | `flyctl`, `fly` | `FLY_ACCESS_TOKEN` (password) |
+| `netlify` | `netlify`, `ntl` | `NETLIFY_AUTH_TOKEN` (password) |
+| `heroku` | `heroku` | `HEROKU_API_KEY` (password) |
+| `sentry-cli` | `sentry-cli` | `SENTRY_AUTH_TOKEN` (password) |
+| `terraform` | `terraform` | `TF_TOKEN_app_terraform_io` (password) |
+| `openai`, `anthropic`, `huggingface` | any | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `HF_TOKEN` (password) |
+
+- `setup` checks that the entry has the fields, without any value leaving the daemon, and prints one function. It writes no file: add the line to your startup file yourself (`~/.bashrc`, `~/.zshrc`, `~/.config/fish/config.fish` or `$PROFILE`). `--shell` picks bash, zsh, fish or powershell (default: PowerShell on Windows, else `$SHELL`). A preset for any program needs `--program python` (or whichever program).
+- The function holds the entry's path, never a secret. The path goes in as you typed it only when it is plain letters, digits, spaces and `. , : + @ / _ -`; any other path, such as a title from a shared vault with quotes in it, is written as the entry's id, so nothing from a vault can run as code when your shell starts.
+- `npm` on Windows is a `.cmd` file: run `bcup setup npm ... --allow-batch`, and the function carries `--allow-batch` where you can see it. npm reads the token through `.npmrc`: add `//registry.npmjs.org/:_authToken=${NPM_TOKEN}` there once.
+- A preset runs only its own programs (`bcup run --preset gh -- node` is refused before the vault is asked), reads only its own fields of the one entry, and removes every name of the same credential from the program's environment first, so an old `GITHUB_TOKEN` or `AWS_SESSION_TOKEN` in your shell does not mix in.
+- Presets with a command list (`npm`, `cargo`, `twine`) give the token only to those first arguments. `npm install` runs without it, so the install scripts of your dependencies never see your publish token.
+- Preset values rank like `--env`: they beat `--env-file` and your environment, and a variable that `--env` also sets is an error (exit 5).
+- Your own presets: `~/.buttercup/cli/presets/<name>.json`, for example `{ "programs": ["mytool"], "variables": { "MYTOOL_TOKEN": { "field": "password" } } }`. Other keys: `"optional": true` on a variable, `clear` (more variable names to remove), `commands` and `note`. A preset cannot set `PATH`, `NODE_OPTIONS`, `LD_*` and the other loader variables, nor a variable that chooses where the token is sent (names ending in `_HOST`, `_URL`, `_URI`, `_ENDPOINT` or `_SERVER`), and it cannot reuse a shipped preset's name.
+- A token in the environment goes to everything the tool starts: `git` under `gh`, and `gh` extensions, which are other people's code. And it beats the tool's own login (`gh auth login` and the like). For `cargo`, `twine`, `wrangler`, `netlify` and `sentry-cli` the tools' documentation does not say whether it does, so a saved login may win there. `doctl` uses it only in its default context.
+- These checks catch mistakes, not attackers: while a vault is unlocked, any program running as you can ask the daemon for any entry (see How it works). Tools with their own credential helpers (docker, git, AWS `credential_process`) are not covered here yet.
 
 ### Secrets in config files
 
