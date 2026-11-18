@@ -9,7 +9,8 @@ import { call, listVaults } from "./daemon.js";
 import { CliError, usageError } from "./errors.js";
 import { Context, Values, entryRef } from "./commands.js";
 import { system32 } from "../library/which.js";
-import { DaemonCommand, EntryRef, ErrorCode, GetFieldPayload, ResolveEnvResponse, VaultDescription } from "../types.js";
+import { Preset, findPreset, presetAllows, programName } from "./presets.js";
+import { DaemonCommand, EntryRef, ErrorCode, GetFieldPayload, ResolveEnvResponse, ResolveRef, VaultDescription } from "../types.js";
 
 /** A name a program can read as an environment variable on every platform */
 export const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -296,6 +297,26 @@ export async function runCommand(_ctx: Context, programArgs: Array<string>, valu
         if (!VARIABLE_NAME.test(variable)) throw usageError(`--allow-var takes a variable name, not ${variable}`);
     }
 
+    // --preset (B-795): checked before anything reaches the daemon
+    const presetName = typeof values.preset === "string" ? values.preset : undefined;
+    const entryPath = typeof values.entry === "string" ? values.entry : undefined;
+    const entryID = typeof values.id === "string" ? values.id : undefined;
+    if (presetName === undefined && (entryPath !== undefined || entryID !== undefined)) {
+        throw usageError("--entry and --id name the entry of a --preset");
+    }
+    let preset: Preset | null = null;
+    if (presetName !== undefined) {
+        if ((entryPath === undefined) === (entryID === undefined)) {
+            throw usageError("--preset needs its entry: --entry <path> or --id <id>, not both");
+        }
+        preset = findPreset(presetName);
+        if (!presetAllows(preset, name)) {
+            throw usageError(`The ${preset.name} preset is for ${(preset.programs ?? []).join(", ")}, not ${programName(name)}`);
+        }
+    }
+    // A first argument outside the preset's commands gets no values, and the daemon is not asked (F2)
+    const presetActive = preset !== null && (preset.commands === undefined || preset.commands.includes(args[0] ?? ""));
+
     // Everything that needs no secret first: a bad file or program never reaches the daemon
     const program = findProgram(name, { platform: process.platform, env: process.env, cwd: process.cwd() });
     if (!program) throw new CliError(ErrorCode.NotFound, `${name} not found on PATH`);
@@ -310,6 +331,15 @@ export async function runCommand(_ctx: Context, programArgs: Array<string>, valu
         for (const { name: variable, value } of readEnvFile(file)) fileValues[variable] = value;
     }
     const inherited: Record<string, string | undefined> = { ...process.env };
+    if (preset) {
+        // Every name of the preset's credential goes, so a missing optional field leaves nothing behind (F3)
+        const windows = process.platform === "win32";
+        const key = (item: string) => (windows ? item.toUpperCase() : item);
+        const names = new Set([...Object.keys(preset.variables), ...(preset.clear ?? [])].map(key));
+        for (const variable of Object.keys(inherited)) {
+            if (names.has(key(variable))) delete inherited[variable];
+        }
+    }
 
     // References in the env files and the inherited environment, in one request with the entries
     const pending: Array<{ target: Record<string, string | undefined>; name: string }> = [];
@@ -333,12 +363,30 @@ export async function runCommand(_ctx: Context, programArgs: Array<string>, valu
     const entries: Array<EntryRef> = [];
     for (const target of list(values.env)) entries.push(await entryRef([target], {}, "run --env"));
 
+    // The preset's fields of its one entry, in the same request (only the fields it maps)
+    const presetRefs: Array<ResolveRef & { variable: string }> = [];
+    if (preset && presetActive) {
+        const ref = await entryRef(entryPath !== undefined ? [entryPath] : [], entryID !== undefined ? { id: entryID } : {}, "run --preset");
+        for (const [variable, spec] of Object.entries(preset.variables)) {
+            presetRefs.push({ ...ref, field: spec.field, ...(spec.optional ? { optional: true } : {}), variable });
+        }
+    }
+
     let entryVariables: Array<Record<string, string>> = [];
-    if (entries.length + refs.length > 0) {
-        const resolved = await call<ResolveEnvResponse>(DaemonCommand.ResolveEnv, { entries, refs });
-        resolved.refs.forEach(({ value }, index) => (pending[index].target[pending[index].name] = value));
+    if (entries.length + refs.length + presetRefs.length > 0) {
+        const request = [...refs, ...presetRefs.map(({ variable: _variable, ...ref }) => ref)];
+        const resolved = await call<ResolveEnvResponse>(DaemonCommand.ResolveEnv, { entries, refs: request });
+        resolved.refs.slice(0, refs.length).forEach(({ value }, index) => (pending[index].target[pending[index].name] = value as string));
         entryVariables = resolved.entries.map(item => item.variables);
         for (const variables of entryVariables) checkEntryVariables(Object.keys(variables), allowVars);
+        if (presetRefs.length > 0) {
+            // Ranks like --env: a name set by both is an error in mergeEnvironment
+            const fromPreset: Record<string, string> = {};
+            resolved.refs.slice(refs.length).forEach(({ present, value }, index) => {
+                if (present && value !== undefined) fromPreset[presetRefs[index].variable] = value;
+            });
+            entryVariables.push(fromPreset);
+        }
     }
     const env = mergeEnvironment({ platform: process.platform, inherited, file: fileValues, entries: entryVariables });
     return start(program, args, env);

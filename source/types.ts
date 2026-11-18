@@ -151,20 +151,35 @@ export interface GetOTPResponse extends EntryFoundIn {
 /** Never variables: the standard fields have their own names in references (bcup://.../password) */
 export const NOT_VARIABLE_NAMES: ReadonlyArray<string> = ["title", "username", "password", "URL", "url", "notes"];
 
+/** A reference to resolve: optional (presets, B-795) answers present: false instead of an error */
+export interface ResolveRef extends GetFieldPayload {
+    optional?: boolean;
+}
+
 /** bcup run (B-772, C-090): every value in one request, or an error and none */
 export interface ResolveEnvPayload {
     /** --env: each entry's custom fields become variables */
     entries?: Array<EntryRef>;
-    /** bcup:// references, answered in the same order */
-    refs?: Array<GetFieldPayload>;
-    /** bcup env show without --reveal (B-774): the entries' variable names, no values */
+    /** bcup:// references and preset fields, answered in the same order */
+    refs?: Array<ResolveRef>;
+    /**
+     * No values at all: the entries' variable names (bcup env show without --reveal,
+     * B-774) and, for references, whether each field is there (bcup setup, B-795 F5)
+     */
     namesOnly?: boolean;
+}
+
+export interface ResolvedRef extends EntryFoundIn {
+    field: string;
+    present: boolean;
+    /** Only when present and not namesOnly */
+    value?: string;
 }
 
 export interface ResolveEnvResponse {
     /** variables is empty with namesOnly */
     entries: Array<EntryFoundIn & { names: Array<string>; variables: Record<string, string> }>;
-    refs: Array<GetFieldResponse>;
+    refs: Array<ResolvedRef>;
 }
 
 /** bcup env import (B-774, C-092): variables into an entry's custom fields, one save */
