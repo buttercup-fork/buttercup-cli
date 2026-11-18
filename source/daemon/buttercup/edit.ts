@@ -4,10 +4,12 @@
 // Entry.moveToGroup does not check that the group is in the same vault.
 import { Entry, Group, VaultSource } from "buttercup";
 import { DaemonError, getUnlockedSource, getVaultManager, walkGroups } from "./vaultMgmt.js";
-import { Found, STANDARD_FIELDS, findEntry, foundIn, isText } from "./entries.js";
+import { Found, NOT_VARIABLES, STANDARD_FIELDS, VARIABLE_NAME, builtInFields, findEntry, foundIn, isText } from "./entries.js";
 import {
     EntryChangeResponse,
     EntryCreatePayload,
+    EnvImportPayload,
+    EnvImportResponse,
     EntryDeletePayload,
     EntryEditPayload,
     EntryMovePayload,
@@ -197,6 +199,62 @@ export async function entryDelete(payload: EntryDeletePayload): Promise<EntryCha
     await found.source.save();
     if (permanent) return { ...before, deleted: "permanent" };
     return entryChange(found, "trash");
+}
+
+/**
+ * bcup env import (B-774, C-092): variables into an entry's custom fields. Everything is
+ * checked before the vault changes, then saved once; a refusal changes nothing.
+ */
+export async function envImport(payload: EnvImportPayload): Promise<EnvImportResponse> {
+    const { variables, create = false, replace = false } = payload;
+    if (!variables || typeof variables !== "object" || Array.isArray(variables)) throw usage("variables must be an object");
+    const names = Object.keys(variables);
+    if (names.length === 0) throw usage("No variables to import");
+    for (const name of names) {
+        if (!VARIABLE_NAME.test(name)) throw usage(`${name} is not a variable name`);
+        if (typeof variables[name] !== "string") throw usage("Every value must be a string");
+        if (NOT_VARIABLES.has(name)) throw usage(`${name} is a built-in field, not a variable`);
+        if (variables[name].startsWith("bcup://")) throw usage(`${name} is a bcup:// reference: keep references in an env file for bcup run`);
+    }
+    let found: Found;
+    if (create) {
+        if (payload.entryID !== undefined) throw usage("A new entry is named by its path, not an id");
+        const titles = validPath(payload.path, 2);
+        const title = validTitle(titles[titles.length - 1], "An entry title");
+        const source = await getUnlockedSource(payload.id);
+        const group = walkGroups(source, titles.slice(0, -1)) as Group;
+        if (inTrash(group)) throw usage("Entries cannot be created inside Trash");
+        if (entryTitleTaken(group, title)) {
+            throw new DaemonError(ErrorCode.Exists, `${[source.name, ...titles].join("/")} already exists: leave out --create to add to it`);
+        }
+        // Nothing below can refuse: a new login's built-in fields are all in NOT_VARIABLES
+        found = { source, entry: group.createEntry(title) };
+    } else {
+        found = await findEntry(payload);
+        const builtIn = builtInFields(found.entry);
+        const taken = names.filter(name => builtIn.has(name));
+        if (taken.length > 0) throw usage(`${taken.join(", ")}: built-in fields of ${entryTitle(found.entry)}, not variables`);
+    }
+    const added: Array<string> = [];
+    const replaced: Array<string> = [];
+    const unchanged: Array<string> = [];
+    for (const name of names) {
+        const current = found.entry.getProperty(name);
+        if (current === undefined) added.push(name);
+        else if (current === variables[name]) unchanged.push(name);
+        else replaced.push(name);
+    }
+    if (replaced.length > 0 && !replace) {
+        throw new DaemonError(
+            ErrorCode.Exists,
+            `${entryTitle(found.entry)} already has ${replaced.join(", ")} with another value: --replace replaces them`
+        );
+    }
+    if (added.length + replaced.length > 0) {
+        for (const name of [...added, ...replaced]) found.entry.setProperty(name, variables[name]);
+        await found.source.save();
+    }
+    return { ...entryChange(found), added, replaced, unchanged };
 }
 
 export async function groupCreate({ id, path }: GroupCreatePayload): Promise<GroupChangeResponse> {

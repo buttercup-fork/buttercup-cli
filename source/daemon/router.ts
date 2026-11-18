@@ -24,6 +24,7 @@ import {
     EntryMovePayload,
     EntrySetPayload,
     EntryUnsetPayload,
+    EnvImportPayload,
     ExportVaultPayload,
     ImportFilePayload,
     GroupCreatePayload,
@@ -87,6 +88,8 @@ async function routeCommand(request: DaemonRequest): Promise<DaemonResponse> {
             return ok(await edit.entrySet(payload as EntrySetPayload));
         case DaemonCommand.EntryUnset:
             return ok(await edit.entryUnset(payload as EntryUnsetPayload));
+        case DaemonCommand.EnvImport:
+            return ok(await edit.envImport(payload as EnvImportPayload));
         case DaemonCommand.ExportVault:
             return ok(await exportVault(payload as ExportVaultPayload));
         case DaemonCommand.ImportFile:
