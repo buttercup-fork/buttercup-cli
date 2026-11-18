@@ -62,6 +62,8 @@ const SWEEP = [
     ["inject", ["--input", TEMPLATE, "--output", INJECTED], null, 0],
     ["env import", ["s/Work/Envy", "--input", ENV_FILE, "--create"], null, 0],
     ["env show", ["s/Work/Envy"], null, 0],
+    ["preset list", [], null, 0],
+    ["setup", ["gh", "s/Work/Mail", "--shell", "bash"], null, 0],
     ["search", ["mail"], null, 0],
     ["entry edit", ["s/Work/Mail", "--title", "Mail2"], null, 0],
     ["entry set", ["s/Work/Mail2", "otp"], null, 2, /--stdin/],
