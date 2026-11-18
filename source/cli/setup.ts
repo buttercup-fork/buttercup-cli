@@ -57,7 +57,8 @@ export async function setup(ctx: Context, [presetName, target]: Array<string>, v
     const entry = reply.refs[0];
 
     // The path as typed when it is safe to print, else the entry's id (F1)
-    const line = shellFunction({ shell, preset: preset.name, program, entry: { path: target, id: entry.entry.id } });
+    const allowBatch = values["allow-batch"] === true;
+    const line = shellFunction({ shell, preset: preset.name, program, entry: { path: target, id: entry.entry.id }, allowBatch });
 
     output(ctx, { preset: preset.name, shell, program, line, fields, vault: entry.vault, entry: entry.entry }, () => {
         console.log(line);

@@ -234,6 +234,13 @@ for (const shell of ["bash", "zsh", "fish", "powershell"]) {
             check({ path: "Work/Tokens/Fly" }, ["--entry", "Work/Tokens/Fly"], [], "flyctl", "fly.io");
         });
 
+        test("allowBatch puts --allow-batch on the line, visibly (npm on Windows is a .cmd file)", () => {
+            const definition = shellFunction({ shell, preset: "npm", program: "npm", entry: { path: "Work/Tokens/NPM" }, allowBatch: true });
+            const run = runIn(shell, exe, scriptFor(shell, stub, definition, "npm", ["publish"]));
+            assert.equal(run.status, 0, run.stderr);
+            assert.deepEqual(run.argv, ["run", "--preset", "npm", "--entry", "Work/Tokens/NPM", "--allow-batch", "--", "npm", "publish"]);
+        });
+
         test("defining the function twice (a profile loaded twice) still works", () => {
             const definition = shellFunction({ shell, preset: "gh", program: "gh", entry: { path: "Work/Tokens/GitHub" } });
             const run = runIn(shell, exe, scriptFor(shell, stub, `${definition}\n${definition}`, "gh", ["x"]));

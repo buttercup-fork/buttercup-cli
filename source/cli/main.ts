@@ -136,7 +136,7 @@ const COMMANDS: Record<string, Command> = {
     },
     "env show": { options: { id: ID, reveal: { type: "boolean" } }, positionals: [0, 1], run: env.envShow },
     setup: {
-        options: { id: ID, shell: { type: "string" }, program: { type: "string" } },
+        options: { id: ID, shell: { type: "string" }, program: { type: "string" }, "allow-batch": { type: "boolean" } },
         positionals: [1, 2],
         run: setup.setup
     },
@@ -215,7 +215,8 @@ export function usage(): string {
         "  env show <entry>            The entry's variable names (--reveal: NAME=value lines)",
         "  setup <preset> <entry>      Print a shell function that runs the preset's program",
         "                              with the entry's token, for your shell's startup file",
-        "                              (--shell bash, zsh, fish or powershell; --program)",
+        "                              (--shell bash, zsh, fish or powershell; --program;",
+        "                              --allow-batch for a .cmd program such as npm)",
         "  preset list                 The presets: gh, aws, npm and more, and your own",
         "                              (<config folder>/presets/<name>.json)",
         "  daemon stop                 Stop the daemon",

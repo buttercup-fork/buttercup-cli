@@ -31,6 +31,8 @@ export interface ShellFunctionOptions {
     preset: string;
     program: string;
     entry: { path?: string; id?: string };
+    /** Put --allow-batch on the line (a .cmd program on Windows, such as npm), visibly */
+    allowBatch?: boolean;
 }
 
 /**
@@ -38,7 +40,7 @@ export interface ShellFunctionOptions {
  * `bcup run --preset <preset> --entry <path> -- <program> <its arguments>`
  * (or `--id <id>` when the path is not safe to print).
  */
-export function shellFunction({ shell, preset, program, entry }: ShellFunctionOptions): string {
+export function shellFunction({ shell, preset, program, entry, allowBatch = false }: ShellFunctionOptions): string {
     if (!(SHELLS as ReadonlyArray<string>).includes(shell)) {
         throw usageError(`No shell named ${shell}: use ${SHELLS.join(", ")}`);
     }
@@ -59,20 +61,21 @@ export function shellFunction({ shell, preset, program, entry }: ShellFunctionOp
         throw usageError("Name the entry by a path or an id (a UUID)");
     }
 
+    const batch = allowBatch ? ["--allow-batch"] : [];
     switch (shell) {
         case "bash":
         case "zsh": {
             // `function name {` is not open to alias expansion of the name, unlike `name() {`
-            const words = ["command", "bcup", "run", "--preset", posixQuote(preset), selector[0], posixQuote(selector[1]), "--", posixQuote(program)];
+            const words = ["command", "bcup", "run", "--preset", posixQuote(preset), selector[0], posixQuote(selector[1]), ...batch, "--", posixQuote(program)];
             return `function ${program} { ${words.join(" ")} "$@"; }`;
         }
         case "fish": {
-            const words = ["command", "bcup", "run", "--preset", fishQuote(preset), selector[0], fishQuote(selector[1]), "--", fishQuote(program)];
+            const words = ["command", "bcup", "run", "--preset", fishQuote(preset), selector[0], fishQuote(selector[1]), ...batch, "--", fishQuote(program)];
             return `function ${program}; ${words.join(" ")} $argv; end`;
         }
         case "powershell": {
             // PowerShell drops a bare -- when it calls a function or a script (npm's bcup.ps1), so it is quoted
-            const words = ["bcup", "run", "--preset", powershellQuote(preset), selector[0], powershellQuote(selector[1]), "'--'", powershellQuote(program)];
+            const words = ["bcup", "run", "--preset", powershellQuote(preset), selector[0], powershellQuote(selector[1]), ...batch, "'--'", powershellQuote(program)];
             return `function ${program} { ${words.join(" ")} @args }`;
         }
     }

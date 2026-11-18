@@ -67,7 +67,7 @@ export const BUILTIN_PRESETS: ReadonlyArray<Preset> = [
         programs: ["npm"],
         ...token("NPM_TOKEN"),
         commands: ["publish", "unpublish", "deprecate", "dist-tag", "access", "owner", "whoami"],
-        note: "npm reads the token through your .npmrc: add the line //registry.npmjs.org/:_authToken=${NPM_TOKEN} once. On Windows npm is a .cmd file: bcup run needs --allow-batch."
+        note: "npm reads the token through your .npmrc: add the line //registry.npmjs.org/:_authToken=${NPM_TOKEN} once. On Windows npm is a .cmd file: run bcup setup again with --allow-batch."
     },
     { name: "glab", programs: ["glab"], ...token("GITLAB_TOKEN"), clear: ["GITLAB_ACCESS_TOKEN", "OAUTH_TOKEN"] },
     {

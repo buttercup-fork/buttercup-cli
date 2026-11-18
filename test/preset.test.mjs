@@ -502,6 +502,16 @@ describe("presets (B-795)", () => {
             assertNoSecret(result.stdout, "setup --json");
         });
 
+        test("--allow-batch goes onto the printed line (npm on Windows), and only when asked", async () => {
+            const { shellFunction } = await shellLine();
+            const asked = await cli(["setup", "npm", "work/Tokens/NPM", "--shell", "powershell", "--allow-batch"]);
+            assert.equal(asked.code, 0, asked.stderr);
+            const expected = shellFunction({ shell: "powershell", preset: "npm", program: "npm", entry: { path: "work/Tokens/NPM", id: "00000000-0000-4000-8000-000000000000" }, allowBatch: true });
+            assert.equal(asked.stdout.trim(), expected);
+            const plain = await cli(["setup", "npm", "work/Tokens/NPM", "--shell", "powershell"]);
+            assert.doesNotMatch(plain.stdout, /--allow-batch/);
+        });
+
         test("writes no file", async () => {
             const before = readdirSync(home.home).sort();
             const result = await cli(["setup", "gh", "work/Tokens/GitHub", "--shell", "bash"]);
