@@ -17,7 +17,7 @@
 //   (run.test.mjs).
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { ROOT, runCli, startDaemon, useTempHome } from "./helpers.mjs";
@@ -29,6 +29,8 @@ const PASSWORD_IN = "scripting test password\n";
 const VAULT = path.join(home.home, "script.bcup");
 const CSV = path.join(home.home, "script.csv");
 const OTP_URI = "otpauth://totp/A:a?secret=JBSWY3DPEHPK3PXP&issuer=A\n";
+const TEMPLATE = path.join(home.home, "script.tpl");
+const INJECTED = path.join(home.home, "script.out");
 
 const cli = (args, input) => runCli([...args, "--json"], home.env, { cwd: home.home, input });
 
@@ -56,6 +58,7 @@ const SWEEP = [
     ["copy", ["s/Work/Mail", "--clear-after", "0"], null, 2],
     // No `--` and program: the sweep's --json lands after the command, so only up to the usage error
     ["run", ["--env", "s/Work/Mail"], null, 2],
+    ["inject", ["--input", TEMPLATE, "--output", INJECTED], null, 0],
     ["search", ["mail"], null, 0],
     ["entry edit", ["s/Work/Mail", "--title", "Mail2"], null, 0],
     ["entry set", ["s/Work/Mail2", "otp"], null, 2, /--stdin/],
@@ -84,6 +87,7 @@ describe("scripting (B-330)", () => {
     let daemon;
 
     before(async () => {
+        writeFileSync(TEMPLATE, "pass: {{ bcup://s/Work/Mail/password }}\n");
         daemon = await startDaemon(home);
     });
 
