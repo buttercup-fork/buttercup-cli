@@ -10,6 +10,7 @@ export enum DaemonCommand {
     EntryMove = "entry-move",
     EntrySet = "entry-set",
     EntryUnset = "entry-unset",
+    EnvImport = "env-import",
     ExportVault = "export-vault",
     ImportFile = "import-file",
     GroupCreate = "group-create",
@@ -147,17 +148,39 @@ export interface GetOTPResponse extends EntryFoundIn {
     remaining: number;
 }
 
+/** Never variables: the standard fields have their own names in references (bcup://.../password) */
+export const NOT_VARIABLE_NAMES: ReadonlyArray<string> = ["title", "username", "password", "URL", "url", "notes"];
+
 /** bcup run (B-772, C-090): every value in one request, or an error and none */
 export interface ResolveEnvPayload {
     /** --env: each entry's custom fields become variables */
     entries?: Array<EntryRef>;
     /** bcup:// references, answered in the same order */
     refs?: Array<GetFieldPayload>;
+    /** bcup env show without --reveal (B-774): the entries' variable names, no values */
+    namesOnly?: boolean;
 }
 
 export interface ResolveEnvResponse {
-    entries: Array<EntryFoundIn & { variables: Record<string, string> }>;
+    /** variables is empty with namesOnly */
+    entries: Array<EntryFoundIn & { names: Array<string>; variables: Record<string, string> }>;
     refs: Array<GetFieldResponse>;
+}
+
+/** bcup env import (B-774, C-092): variables into an entry's custom fields, one save */
+export interface EnvImportPayload extends EntryRef {
+    variables: Record<string, string>;
+    /** Make the entry (by path) when it does not exist yet */
+    create?: boolean;
+    /** Replace variables the entry has with another value */
+    replace?: boolean;
+}
+
+/** Names only, never a value */
+export interface EnvImportResponse extends EntryChangeResponse {
+    added: Array<string>;
+    replaced: Array<string>;
+    unchanged: Array<string>;
 }
 
 export interface SearchPayload {
@@ -333,6 +356,7 @@ export interface DaemonRequest {
         | EntryMovePayload
         | EntrySetPayload
         | EntryUnsetPayload
+        | EnvImportPayload
         | ExportVaultPayload
         | ImportFilePayload
         | GroupCreatePayload
@@ -357,6 +381,7 @@ export interface DaemonResponse {
     payload?:
         | AddVaultResponse
         | EntryChangeResponse
+        | EnvImportResponse
         | ExportVaultResponse
         | ImportFileResponse
         | GroupChangeResponse

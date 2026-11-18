@@ -126,6 +126,20 @@ bcup run --env-file .env -- ./deploy.sh             # .env: DB_PASSWORD=bcup://p
 - Environment variables are better than a `.env` file on disk, but they are not a wall: other programs running as you can read a process's environment. And while a vault is unlocked, any program running as you can ask the daemon for its secrets (see How it works), with or without `bcup run`.
 - Node.js 24 checks every `--env-file` on its own command line, even after the script name, and stops with exit 9 when the file does not exist. It does not load the file. So a missing `--env-file` gives Node's own "not found" instead of bcup's exit 3.
 
+### Moving a .env file into the vault
+
+```sh
+bcup env import personal/Dev/MyApp --input .env --create   # a new entry from the file
+bcup env import personal/Dev/MyApp --input .env.new --replace
+bcup env show personal/Dev/MyApp                           # the variable names
+bcup env show personal/Dev/MyApp --reveal                  # NAME=value lines
+```
+
+- `env import` reads the file with `bcup run`'s `--env-file` rules and stores each variable as a custom field of the entry, ready for `bcup run --env`. Delete the `.env` file afterwards: bcup does not delete it for you, and reminds you.
+- A new entry needs `--create`, so a typo in the path does not make one. A variable the entry already has with another value is refused unless `--replace`, and then nothing is imported. Variables the file does not name stay as they are.
+- Refused before anything is saved: names of built-in fields (`title`, `username`, `password`, `URL`, `notes`), `bcup://` values (keep references in an env file for `bcup run --env-file`), and files over 1 MiB.
+- `env show` prints names only. `--reveal` prints `NAME=value` lines that `--env-file` reads back to the same values. A value with a line break cannot be one line, so it is shown only with `--json`.
+
 ### Secrets in config files
 
 `bcup inject` fills a template's `{{ bcup://... }}` placeholders with values from your vault, for config files a program reads itself:

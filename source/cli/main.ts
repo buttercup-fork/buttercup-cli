@@ -9,6 +9,7 @@ import * as transfer from "./transfer.js";
 import * as ssh from "./ssh.js";
 import { runCommand } from "./run.js";
 import { injectCommand } from "./inject.js";
+import * as env from "./env.js";
 import { getPackageInfo } from "../library/package.js";
 import { ErrorCode, IMPORT_FORMATS } from "../types.js";
 
@@ -124,6 +125,12 @@ const COMMANDS: Record<string, Command> = {
         positionals: [0, 0],
         run: injectCommand
     },
+    "env import": {
+        options: { id: ID, input: { type: "string", short: "i" }, create: { type: "boolean" }, replace: { type: "boolean" } },
+        positionals: [0, 1],
+        run: env.envImport
+    },
+    "env show": { options: { id: ID, reveal: { type: "boolean" } }, positionals: [0, 1], run: env.envShow },
     "daemon stop": { options: {}, positionals: [0, 0], run: ctx => commands.daemonStop(ctx) },
     help: { options: {}, positionals: [0, Infinity], run: async () => console.log(usage()) }
 };
@@ -132,7 +139,7 @@ const COMMANDS: Record<string, Command> = {
 export const COMMAND_NAMES = Object.keys(COMMANDS);
 
 /** Commands with a second word */
-const GROUPS = new Set(["vault", "daemon", "entry", "group", "ssh"]);
+const GROUPS = new Set(["vault", "daemon", "entry", "group", "ssh", "env"]);
 
 export function usage(): string {
     return [
@@ -189,6 +196,11 @@ export function usage(): string {
         "                              Fill {{ bcup://Vault/Group/Entry/field }} placeholders:",
         "                              a new file only you can read (--force replaces one),",
         "                              or -o - to print it for a pipe",
+        "  env import <entry> --input <.env>",
+        "                              A .env file into the entry's custom fields, for",
+        "                              bcup run --env (--create: a new entry; --replace:",
+        "                              change values it has). Delete the file after",
+        "  env show <entry>            The entry's variable names (--reveal: NAME=value lines)",
         "  daemon stop                 Stop the daemon",
         "  help                        This text",
         "",

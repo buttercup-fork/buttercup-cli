@@ -11,6 +11,7 @@ import {
     GetFieldResponse,
     GetOTPPayload,
     GetOTPResponse,
+    NOT_VARIABLE_NAMES,
     ResolveEnvPayload,
     ResolveEnvResponse,
     SearchPayload,
@@ -135,8 +136,16 @@ export async function getOTP(payload: GetOTPPayload): Promise<GetOTPResponse> {
 /** A name a program can read as an environment variable on every platform (C-090) */
 export const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-/** Never variables: the standard fields have their own names in references (bcup://.../password) */
-const NOT_VARIABLES = new Set(["title", "username", "password", "URL", "url", "notes"]);
+export const NOT_VARIABLES = new Set(NOT_VARIABLE_NAMES);
+
+/** The properties that are built-in fields of the entry's type (title, username, ...) */
+export function builtInFields(entry: Entry): Set<string> {
+    const names = new Set(NOT_VARIABLES);
+    for (const field of createEntryFacade(entry).fields) {
+        if (field.propertyType === EntryPropertyType.Property && !field.removeable) names.add(field.property);
+    }
+    return names;
+}
 
 /** An entry's custom fields: the properties that are not built-in fields of its type */
 function customFields(entry: Entry): Record<string, string> {
@@ -158,7 +167,7 @@ function customFields(entry: Entry): Record<string, string> {
 
 /** bcup run (B-772, C-090): every value asked for, or an error and none */
 export async function resolveEnv(payload: ResolveEnvPayload): Promise<ResolveEnvResponse> {
-    const { entries = [], refs = [] } = payload;
+    const { entries = [], refs = [], namesOnly = false } = payload;
     if (!Array.isArray(entries) || !Array.isArray(refs) || entries.length + refs.length === 0) {
         throw new DaemonError(ErrorCode.Usage, "Give entries or references to resolve");
     }
@@ -169,7 +178,8 @@ export async function resolveEnv(payload: ResolveEnvPayload): Promise<ResolveEnv
     const response: ResolveEnvResponse = { entries: [], refs: [] };
     for (const ref of entries) {
         const found = await findEntry(ref);
-        response.entries.push({ ...foundIn(found), variables: customFields(found.entry) });
+        const variables = customFields(found.entry);
+        response.entries.push({ ...foundIn(found), names: Object.keys(variables), variables: namesOnly ? {} : variables });
     }
     for (const ref of refs) {
         response.refs.push(await getField(ref));
