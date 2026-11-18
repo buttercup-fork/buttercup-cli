@@ -31,6 +31,7 @@ const CSV = path.join(home.home, "script.csv");
 const OTP_URI = "otpauth://totp/A:a?secret=JBSWY3DPEHPK3PXP&issuer=A\n";
 const TEMPLATE = path.join(home.home, "script.tpl");
 const INJECTED = path.join(home.home, "script.out");
+const ENV_FILE = path.join(home.home, "script.env");
 
 const cli = (args, input) => runCli([...args, "--json"], home.env, { cwd: home.home, input });
 
@@ -59,6 +60,8 @@ const SWEEP = [
     // No `--` and program: the sweep's --json lands after the command, so only up to the usage error
     ["run", ["--env", "s/Work/Mail"], null, 2],
     ["inject", ["--input", TEMPLATE, "--output", INJECTED], null, 0],
+    ["env import", ["s/Work/Envy", "--input", ENV_FILE, "--create"], null, 0],
+    ["env show", ["s/Work/Envy"], null, 0],
     ["search", ["mail"], null, 0],
     ["entry edit", ["s/Work/Mail", "--title", "Mail2"], null, 0],
     ["entry set", ["s/Work/Mail2", "otp"], null, 2, /--stdin/],
@@ -88,6 +91,7 @@ describe("scripting (B-330)", () => {
 
     before(async () => {
         writeFileSync(TEMPLATE, "pass: {{ bcup://s/Work/Mail/password }}\n");
+        writeFileSync(ENV_FILE, "API_KEY=script-key\n");
         daemon = await startDaemon(home);
     });
 
