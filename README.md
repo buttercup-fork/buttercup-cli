@@ -35,6 +35,7 @@ bcup get personal/Email/GitHub --field username
 bcup copy personal/Email/GitHub                # copy it; the clipboard is cleared after 30 s
 bcup otp personal/Email/GitHub                 # the current one-time code
 bcup generate --length 24                      # a new random password
+bcup run --env personal/Dev/MyApp -- npm start # a program with vault secrets as variables
 bcup lock --all
 bcup unlock personal
 bcup status
@@ -102,6 +103,27 @@ bcup ssh add personal/Keys/Server --lifetime 600 --confirm
 - The entry's private key goes to `ssh-add` on stdin, never as an argument or into a file. A key with a passphrase: `ssh-add` asks for it.
 - The agent keeps the key for `--lifetime` seconds (default 3600, at most 86400), so it does not stay loaded after you lock the vault. `--confirm` makes the agent ask before each use.
 - Needs a running agent: `SSH_AUTH_SOCK` set on Linux and macOS, the "OpenSSH Authentication Agent" service on Windows.
+
+### Secrets for programs
+
+`bcup run` starts a program with secrets from your vault as environment variables, so they don't have to sit in a plaintext `.env` file:
+
+```sh
+bcup run --env personal/Dev/MyApp -- npm start      # MyApp's custom fields become variables
+bcup run --env-file .env -- ./deploy.sh             # .env: DB_PASSWORD=bcup://personal/Dev/Database/password
+```
+
+- `--env <entry>`: each custom field of the entry becomes a variable named like the field (`API_KEY`, `DATABASE_URL`). Title, username, password, URL, notes and the other built-in fields are left out; name them with a reference instead. A field whose name is not a variable name (letters, digits and `_`, not starting with a digit) is an error.
+- `--env-file <file>`: `NAME=value` lines, with `#` comments, blank lines, an optional `export ` and single or double quotes. A value `bcup://Vault/Group/.../Entry/field` is looked up (`password`, `username`, `url`, `notes` or a field's name; the vault part can be left out when you have one vault; write a `/` inside a title as `%2F`). Nothing else is expanded: `$HOME` and `${VAR}` stay as they are. `bcup://` values in your own environment are looked up too.
+- If two of them set the same variable, `--env` wins over `--env-file`, which wins over your environment. Two `--env` entries that set one variable is an error (exit 5).
+- Every value is fetched in one request before the program starts. If anything is missing or a vault is locked, the program does not start (exit 3 or 4), and the message names the variable, never its value.
+- The program starts without a shell, and its exit code is `bcup run`'s. A program ended by a signal gives 128 plus the signal's number. Ctrl+C, `SIGTERM` and `SIGHUP` reach the program.
+- Everything after `--` is the program's, `--json` included. Your shell expands variables before bcup starts, so `bcup run --env x -- echo $API_KEY` prints your shell's `API_KEY`, not the vault's: run `bcup run --env x -- sh -c 'echo "$API_KEY"'` instead.
+- The program is looked up in the folders on your `PATH`, never in the current folder; give a path (`./deploy.sh`) to run one from there.
+- Windows: `.exe` and `.com` programs run directly. `npm`, `npx`, `pnpm` and `yarn` are `.cmd` files, which only run through `cmd.exe`: allow that with `--allow-batch`. bcup then escapes every argument for `cmd.exe`, and refuses an argument with `%`, `!` or a line break, which `cmd.exe` would expand.
+- A vault you share with other people should not be able to run code on your computer, so an `--env` entry cannot set `PATH`, `PATHEXT`, `ComSpec`, `NODE_OPTIONS`, `LD_*` or `DYLD_*`. Allow one by name with `--allow-var NODE_OPTIONS`. Variables you name yourself in an `--env-file` are not limited.
+- Environment variables are better than a `.env` file on disk, but they are not a wall: other programs running as you can read a process's environment. And while a vault is unlocked, any program running as you can ask the daemon for its secrets (see How it works), with or without `bcup run`.
+- Node.js 24 checks every `--env-file` on its own command line, even after the script name, and stops with exit 9 when the file does not exist. It does not load the file. So a missing `--env-file` gives Node's own "not found" instead of bcup's exit 3.
 
 ### Scripts
 

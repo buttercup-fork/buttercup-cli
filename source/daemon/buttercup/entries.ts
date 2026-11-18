@@ -1,6 +1,6 @@
 // Reading entries (step 3b, C-058). Each command sends only what was asked for: one
 // field for get, a code (never the OTP secret) for otp, summaries for search.
-import { Entry, Group, VaultSource, VaultSourceStatus, isOTPURI } from "buttercup";
+import { Entry, EntryPropertyType, Group, VaultSource, VaultSourceStatus, createEntryFacade, isOTPURI } from "buttercup";
 import { HOTP, URI } from "otpauth";
 import { DaemonError, getUnlockedSource, getVaultManager, summariseEntry, walkGroups } from "./vaultMgmt.js";
 import {
@@ -11,6 +11,8 @@ import {
     GetFieldResponse,
     GetOTPPayload,
     GetOTPResponse,
+    ResolveEnvPayload,
+    ResolveEnvResponse,
     SearchPayload,
     SearchResponse,
     SearchResult
@@ -128,6 +130,51 @@ export async function getOTP(payload: GetOTPPayload): Promise<GetOTPResponse> {
         period: otp.period,
         remaining: Math.ceil(otp.remaining({ timestamp: now }) / 1000)
     };
+}
+
+/** A name a program can read as an environment variable on every platform (C-090) */
+export const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** Never variables: the standard fields have their own names in references (bcup://.../password) */
+const NOT_VARIABLES = new Set(["title", "username", "password", "URL", "url", "notes"]);
+
+/** An entry's custom fields: the properties that are not built-in fields of its type */
+function customFields(entry: Entry): Record<string, string> {
+    const title = entry.getProperty("title") ?? "The entry";
+    const variables: Record<string, string> = {};
+    for (const field of createEntryFacade(entry).fields) {
+        if (field.propertyType !== EntryPropertyType.Property || !field.removeable) continue;
+        if (NOT_VARIABLES.has(field.property)) continue;
+        if (!VARIABLE_NAME.test(field.property)) {
+            throw new DaemonError(
+                ErrorCode.Usage,
+                `${title}: the field "${field.property}" is not a variable name (letters, digits and _, not starting with a digit)`
+            );
+        }
+        variables[field.property] = field.value;
+    }
+    return variables;
+}
+
+/** bcup run (B-772, C-090): every value asked for, or an error and none */
+export async function resolveEnv(payload: ResolveEnvPayload): Promise<ResolveEnvResponse> {
+    const { entries = [], refs = [] } = payload;
+    if (!Array.isArray(entries) || !Array.isArray(refs) || entries.length + refs.length === 0) {
+        throw new DaemonError(ErrorCode.Usage, "Give entries or references to resolve");
+    }
+    for (const ref of [...entries, ...refs]) {
+        if (typeof ref !== "object" || ref === null) throw new DaemonError(ErrorCode.Usage, "Each entry and reference must be an object");
+    }
+    if (!refs.every(ref => isText(ref.field))) throw new DaemonError(ErrorCode.Usage, "Each reference needs a field");
+    const response: ResolveEnvResponse = { entries: [], refs: [] };
+    for (const ref of entries) {
+        const found = await findEntry(ref);
+        response.entries.push({ ...foundIn(found), variables: customFields(found.entry) });
+    }
+    for (const ref of refs) {
+        response.refs.push(await getField(ref));
+    }
+    return response;
 }
 
 /** Title, username and URL only; every term must appear; Trash is left out */

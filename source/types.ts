@@ -22,6 +22,7 @@ export enum DaemonCommand {
     ListTree = "list-tree",
     LockSources = "lock-sources",
     RemoveSources = "remove-sources",
+    ResolveEnv = "resolve-env",
     Search = "search",
     Shutdown = "shutdown",
     UnlockSource = "unlock-source"
@@ -144,6 +145,19 @@ export interface GetOTPResponse extends EntryFoundIn {
     period: number;
     /** Seconds until the code changes */
     remaining: number;
+}
+
+/** bcup run (B-772, C-090): every value in one request, or an error and none */
+export interface ResolveEnvPayload {
+    /** --env: each entry's custom fields become variables */
+    entries?: Array<EntryRef>;
+    /** bcup:// references, answered in the same order */
+    refs?: Array<GetFieldPayload>;
+}
+
+export interface ResolveEnvResponse {
+    entries: Array<EntryFoundIn & { variables: Record<string, string> }>;
+    refs: Array<GetFieldResponse>;
 }
 
 export interface SearchPayload {
@@ -331,6 +345,7 @@ export interface DaemonRequest {
         | ListTreePayload
         | LockSourcesPayload
         | RemoveSourcesPayload
+        | ResolveEnvPayload
         | SearchPayload
         | UnlockSourcePayload;
 }
@@ -351,6 +366,7 @@ export interface DaemonResponse {
         | ListTreeResponse
         | LockSourcesResponse
         | RemoveSourcesResponse
+        | ResolveEnvResponse
         | SearchResponse
         | UnlockSourceResponse;
 }

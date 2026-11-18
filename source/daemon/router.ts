@@ -11,7 +11,7 @@ import {
     removeVault,
     unlockVault
 } from "./buttercup/vaultMgmt.js";
-import { getField, getOTP, search } from "./buttercup/entries.js";
+import { getField, getOTP, resolveEnv, search } from "./buttercup/entries.js";
 import * as edit from "./buttercup/edit.js";
 import { exportVault, importFile } from "./buttercup/transfer.js";
 import {
@@ -42,6 +42,7 @@ import {
     LockSourcesResponse,
     RemoveSourcesPayload,
     RemoveSourcesResponse,
+    ResolveEnvPayload,
     SearchPayload,
     UnlockSourcePayload,
     VaultDescription
@@ -102,6 +103,8 @@ async function routeCommand(request: DaemonRequest): Promise<DaemonResponse> {
             return ok(await getField(payload as GetFieldPayload));
         case DaemonCommand.GetOTP:
             return ok(await getOTP(payload as GetOTPPayload));
+        case DaemonCommand.ResolveEnv:
+            return ok(await resolveEnv(payload as ResolveEnvPayload));
         case DaemonCommand.Search:
             return ok(await search(payload as SearchPayload));
         case DaemonCommand.ListSources:
