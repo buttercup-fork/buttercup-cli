@@ -36,6 +36,7 @@ bcup copy personal/Email/GitHub                # copy it; the clipboard is clear
 bcup otp personal/Email/GitHub                 # the current one-time code
 bcup generate --length 24                      # a new random password
 bcup run --env personal/Dev/MyApp -- npm start # a program with vault secrets as variables
+bcup inject -i config.yml.tpl -o config.yml    # fill {{ bcup://... }} placeholders
 bcup lock --all
 bcup unlock personal
 bcup status
@@ -124,6 +125,29 @@ bcup run --env-file .env -- ./deploy.sh             # .env: DB_PASSWORD=bcup://p
 - A vault you share with other people should not be able to run code on your computer, so an `--env` entry cannot set `PATH`, `PATHEXT`, `ComSpec`, `NODE_OPTIONS`, `LD_*` or `DYLD_*`. Allow one by name with `--allow-var NODE_OPTIONS`. Variables you name yourself in an `--env-file` are not limited.
 - Environment variables are better than a `.env` file on disk, but they are not a wall: other programs running as you can read a process's environment. And while a vault is unlocked, any program running as you can ask the daemon for its secrets (see How it works), with or without `bcup run`.
 - Node.js 24 checks every `--env-file` on its own command line, even after the script name, and stops with exit 9 when the file does not exist. It does not load the file. So a missing `--env-file` gives Node's own "not found" instead of bcup's exit 3.
+
+### Secrets in config files
+
+`bcup inject` fills a template's `{{ bcup://... }}` placeholders with values from your vault, for config files a program reads itself:
+
+```sh
+bcup inject -i config.yml.tpl -o config.yml        # a new file only you can read
+bcup inject -i deploy.yaml.tpl -o - | kubectl apply -f -   # or straight into a pipe, no file
+```
+
+```yaml
+# config.yml.tpl
+database:
+  password: {{ bcup://personal/Dev/Database/password }}
+  api_key: {{ bcup://personal/Dev/My App/API_KEY }}
+name: {{ .Values.name }}            # not bcup://: left as it is
+```
+
+- Only placeholders whose content starts with `bcup://` are replaced. Other `{{ ... }}` (Helm, Jinja, GitHub Actions) and everything else in the file stay exactly as they are, line endings included. Paths work as in `bcup run`: spaces inside titles are fine, `%2F` is a `/` inside a title, and the vault part can be left out when you have one vault.
+- Values go in exactly as stored. A value with quotes or line breaks (a private key, for example) can break a YAML or JSON file, so quote it in the template where the format needs that.
+- Every value is fetched in one request first. If one is missing or a vault is locked, nothing is written (exit 3 or 4), and the message names the template line, never a value.
+- `--output` is always needed. A file is written like an export: a new file that only you can read (on Windows, the folder's permissions apply), never through a link, and an existing one is replaced only with `--force`. Delete it when you are done. `-o -` prints the result instead, for a pipe; it cannot be combined with `--json`.
+- The template cannot be its own output, and templates over 10 MiB are refused.
 
 ### Scripts
 

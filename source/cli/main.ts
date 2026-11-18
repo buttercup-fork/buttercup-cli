@@ -8,6 +8,7 @@ import * as edit from "./edit.js";
 import * as transfer from "./transfer.js";
 import * as ssh from "./ssh.js";
 import { runCommand } from "./run.js";
+import { injectCommand } from "./inject.js";
 import { getPackageInfo } from "../library/package.js";
 import { ErrorCode, IMPORT_FORMATS } from "../types.js";
 
@@ -114,6 +115,15 @@ const COMMANDS: Record<string, Command> = {
         passThrough: true,
         run: (ctx, program, values) => runCommand(ctx, program, values)
     },
+    inject: {
+        options: {
+            input: { type: "string", short: "i" },
+            output: { type: "string", short: "o" },
+            force: { type: "boolean" }
+        },
+        positionals: [0, 0],
+        run: injectCommand
+    },
     "daemon stop": { options: {}, positionals: [0, 0], run: ctx => commands.daemonStop(ctx) },
     help: { options: {}, positionals: [0, Infinity], run: async () => console.log(usage()) }
 };
@@ -175,6 +185,10 @@ export function usage(): string {
         "                              Entry/field looked up), --allow-var <NAME> (PATH,",
         "                              NODE_OPTIONS and other loader variables from an",
         "                              entry), --allow-batch (Windows .cmd/.bat, npm)",
+        "  inject -i <template> -o <file>",
+        "                              Fill {{ bcup://Vault/Group/Entry/field }} placeholders:",
+        "                              a new file only you can read (--force replaces one),",
+        "                              or -o - to print it for a pipe",
         "  daemon stop                 Stop the daemon",
         "  help                        This text",
         "",

@@ -219,7 +219,7 @@ export function exitCodeFor(code: number | null, signal: NodeJS.Signals | null):
 const list = (value: unknown): Array<string> => (Array.isArray(value) ? value : typeof value === "string" ? [value] : []);
 
 /** Vault, then group titles and the entry title: the vault part may be left out with one vault */
-function referenceRef(vaults: Array<VaultDescription>, parts: Array<string>, label: string): EntryRef {
+export function referenceRef(vaults: Array<VaultDescription>, parts: Array<string>, label: string): EntryRef {
     let vault = vaults.find(item => item.name === parts[0]);
     let titles = parts.slice(1);
     if (!vault) {

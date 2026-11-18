@@ -1,72 +1,17 @@
 // export and import (step 3d, C-058). An export is never printed: it goes into a new
-// file, mode 0600, created without following a symlink. --force replaces a regular file
-// or a link by renaming a new file over it, so nothing is written through a link or
-// into a device.
-import { randomBytes } from "node:crypto";
-import { lstat, open, rename, rm } from "node:fs/promises";
+// file that only the user can read (library/secretFile.ts, shared with inject).
 import path from "node:path";
 import { call, listVaults } from "./daemon.js";
-import { CliError, usageError } from "./errors.js";
+import { usageError } from "./errors.js";
 import { Context, Values, output, pickVault } from "./commands.js";
-import { DaemonCommand, ErrorCode, ExportVaultResponse, IMPORT_FORMATS, ImportFileResponse, ImportFormat } from "../types.js";
+import { checkTarget, writeSecretFile } from "../library/secretFile.js";
+import { DaemonCommand, ExportVaultResponse, IMPORT_FORMATS, ImportFileResponse, ImportFormat } from "../types.js";
 
 const text = (values: Values, name: string): string | undefined => (typeof values[name] === "string" ? (values[name] as string) : undefined);
 
 function today(): string {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-}
-
-/** What is at the path now, without following a link; null when nothing */
-async function whatIsAt(file: string) {
-    try {
-        return await lstat(file);
-    } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
-        throw err;
-    }
-}
-
-async function checkTarget(file: string, force: boolean): Promise<boolean> {
-    const existing = await whatIsAt(file);
-    if (!existing) return false;
-    if (!force) throw new CliError(ErrorCode.Exists, `${file} already exists: --force replaces it`);
-    if (!existing.isFile() && !existing.isSymbolicLink()) throw usageError("An export goes only into a regular file");
-    return true;
-}
-
-/** Create a new file (O_EXCL: fails on anything already there, a link included), mode 0600 */
-async function writeNew(file: string, content: string) {
-    const handle = await open(file, "wx", 0o600);
-    try {
-        await handle.writeFile(content, "utf8");
-        await handle.sync();
-    } finally {
-        await handle.close();
-    }
-}
-
-async function writeExport(file: string, content: string, replace: boolean) {
-    if (!replace) {
-        try {
-            await writeNew(file, content);
-        } catch (err) {
-            if ((err as NodeJS.ErrnoException).code === "EEXIST") {
-                throw new CliError(ErrorCode.Exists, `${file} already exists: --force replaces it`);
-            }
-            throw err;
-        }
-        return;
-    }
-    const temporary = path.join(path.dirname(file), `.${path.basename(file)}.${randomBytes(6).toString("hex")}.tmp`);
-    try {
-        await writeNew(temporary, content);
-        // rename replaces the link itself, never what it points at
-        await rename(temporary, file);
-    } catch (err) {
-        await rm(temporary, { force: true });
-        throw err;
-    }
 }
 
 export async function exportCommand(ctx: Context, [name]: Array<string>, values: Values) {
@@ -78,10 +23,10 @@ export async function exportCommand(ctx: Context, [name]: Array<string>, values:
     const force = values.force === true;
     const vault = pickVault(await listVaults(), name, "export");
     // Before any secret leaves the daemon
-    const replace = await checkTarget(file, force);
+    const replace = await checkTarget(file, force, "An export");
     const result = await call<ExportVaultResponse>(DaemonCommand.ExportVault, { id: vault.id });
     console.error(`Warning: ${file} holds every password of ${result.vault.name} in plain text. Keep it safe and delete it when done.`);
-    await writeExport(file, result.csv, replace);
+    await writeSecretFile(file, result.csv, replace);
     output(ctx, { vault: result.vault, output: file }, () => console.log(`Exported ${result.vault.name} to ${file}`));
 }
 
