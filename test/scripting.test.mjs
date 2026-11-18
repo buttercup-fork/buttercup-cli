@@ -13,7 +13,8 @@
 // - Every command of the cli is in this sweep: a new command fails the test until it is.
 //   copy and ssh add run here only up to a usage error (exit 2) so the sweep never
 //   touches the clipboard or an agent; their success JSON is checked in
-//   entries.test.mjs and ssh.test.mjs.
+//   entries.test.mjs and ssh.test.mjs. run too: its output is the program's own
+//   (run.test.mjs).
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -53,6 +54,8 @@ const SWEEP = [
     ["list", [], null, 0],
     ["get", ["s/Work/Mail"], null, 0],
     ["copy", ["s/Work/Mail", "--clear-after", "0"], null, 2],
+    // No `--` and program: the sweep's --json lands after the command, so only up to the usage error
+    ["run", ["--env", "s/Work/Mail"], null, 2],
     ["search", ["mail"], null, 0],
     ["entry edit", ["s/Work/Mail", "--title", "Mail2"], null, 0],
     ["entry set", ["s/Work/Mail2", "otp"], null, 2, /--stdin/],
