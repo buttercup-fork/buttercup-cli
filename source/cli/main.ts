@@ -7,6 +7,7 @@ import { Context, Values } from "./commands.js";
 import * as edit from "./edit.js";
 import * as transfer from "./transfer.js";
 import * as ssh from "./ssh.js";
+import { runCommand } from "./run.js";
 import { getPackageInfo } from "../library/package.js";
 import { ErrorCode, IMPORT_FORMATS } from "../types.js";
 
@@ -16,7 +17,13 @@ interface Command {
     options: Options;
     /** Fewest and most positional arguments */
     positionals: [number, number];
-    run: (ctx: Context, positionals: Array<string>, values: Values) => Promise<void>;
+    /**
+     * Everything after the first `--` is the positionals, untouched (bcup run's program
+     * and its arguments); the options before it are parsed as usual
+     */
+    passThrough?: boolean;
+    /** Resolves nothing (exit 0) or the exit code */
+    run: (ctx: Context, positionals: Array<string>, values: Values) => Promise<void | number>;
 }
 
 const GLOBAL_OPTIONS: Options = {
@@ -96,6 +103,17 @@ const COMMANDS: Record<string, Command> = {
         positionals: [0, 1],
         run: ssh.sshAdd
     },
+    run: {
+        options: {
+            env: { type: "string", multiple: true },
+            "env-file": { type: "string", multiple: true },
+            "allow-batch": { type: "boolean" },
+            "allow-var": { type: "string", multiple: true }
+        },
+        positionals: [0, 0],
+        passThrough: true,
+        run: (ctx, program, values) => runCommand(ctx, program, values)
+    },
     "daemon stop": { options: {}, positionals: [0, 0], run: ctx => commands.daemonStop(ctx) },
     help: { options: {}, positionals: [0, Infinity], run: async () => console.log(usage()) }
 };
@@ -150,6 +168,13 @@ export function usage(): string {
         "  ssh add <entry>             An SSH key entry into ssh-agent for an hour",
         "                              (--lifetime seconds, at most a day; --confirm: ask",
         "                              before each use)",
+        "  run [options] -- <program> [args...]",
+        "                              Start a program with vault secrets as environment",
+        "                              variables: --env <entry> (its custom fields),",
+        "                              --env-file <file> (NAME=value, bcup://Vault/Group/",
+        "                              Entry/field looked up), --allow-var <NAME> (PATH,",
+        "                              NODE_OPTIONS and other loader variables from an",
+        "                              entry), --allow-batch (Windows .cmd/.bat, npm)",
         "  daemon stop                 Stop the daemon",
         "  help                        This text",
         "",
@@ -186,7 +211,10 @@ async function welcome(ctx: Context) {
     console.log(`Run ${chalk.bold("bcup help")} to see the commands.`);
 }
 
-async function run(args: Array<string>, ctx: Context): Promise<void> {
+/** bcup's own arguments: a command's `--` and what follows belong to the program it runs */
+const ownArgs = (args: Array<string>) => (args.includes("--") ? args.slice(0, args.indexOf("--")) : args);
+
+async function run(args: Array<string>, ctx: Context): Promise<void | number> {
     const first = args.findIndex(arg => !arg.startsWith("-"));
     if (first === -1) {
         const { values } = parse(args, {});
@@ -211,6 +239,14 @@ async function run(args: Array<string>, ctx: Context): Promise<void> {
     }
     const command = COMMANDS[name];
     if (!command) throw usageError(`Unknown command: ${name}`, true);
+    let passed: Array<string> | null = null;
+    if (command.passThrough) {
+        const end = rest.indexOf("--");
+        if (end !== -1) {
+            passed = rest.slice(end + 1);
+            rest = rest.slice(0, end);
+        }
+    }
     const { values, positionals } = parse(rest, command.options);
     ctx.json = values.json === true;
     if (values.help) return console.log(usage());
@@ -218,15 +254,19 @@ async function run(args: Array<string>, ctx: Context): Promise<void> {
     if (positionals.length < min || positionals.length > max) {
         throw usageError(`Wrong number of arguments for bcup ${name} (see bcup help)`);
     }
-    await command.run(ctx, positionals, values as Values);
+    if (command.passThrough) {
+        if (passed === null) throw usageError(`bcup ${name} needs -- before the program: bcup ${name} [options] -- <program> [args...]`);
+        return command.run(ctx, passed, values as Values);
+    }
+    return command.run(ctx, positionals, values as Values);
 }
 
 /** Runs the cli; resolves the exit code */
 export async function main(args: Array<string>): Promise<number> {
-    const ctx: Context = { json: args.includes("--json") };
+    const ctx: Context = { json: ownArgs(args).includes("--json") };
     try {
-        await run(args, ctx);
-        return 0;
+        const code = await run(args, ctx);
+        return typeof code === "number" ? code : 0;
     } catch (err) {
         const error = err instanceof CliError ? err : new CliError(ErrorCode.Error, (err as Error).message);
         if (ctx.json) {
@@ -234,7 +274,7 @@ export async function main(args: Array<string>): Promise<number> {
         } else {
             console.error(`bcup: ${error.message}`);
             if (error.showUsage) console.error(`\n${usage()}`);
-            if (args.includes("--verbose") && !(err instanceof CliError)) console.error((err as Error).stack);
+            if (ownArgs(args).includes("--verbose") && !(err instanceof CliError)) console.error((err as Error).stack);
         }
         return error.exitCode;
     }
