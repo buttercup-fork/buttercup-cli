@@ -429,19 +429,23 @@ describe("credential helpers (B-805)", () => {
             await daemon?.stop();
             daemon = null;
         });
-        const listSources = (renew) =>
-            rawRequest({
-                port: readDaemonFile(home).port,
+        /** null once the daemon has stopped and removed daemon.json (a slow runner gets there mid-loop) */
+        const listSources = async (renew) => {
+            const info = readDaemonFile(home);
+            if (!info) return null;
+            return rawRequest({
+                port: info.port,
                 method: "POST",
-                headers: { Authorization: `Bearer ${readDaemonFile(home).token}`, "Content-Type": "application/json" },
+                headers: { Authorization: `Bearer ${info.token}`, "Content-Type": "application/json" },
                 body: JSON.stringify({ type: "list-sources", payload: { locked: true, unlocked: true }, ...(renew === false ? { renew: false } : {}) })
             });
+        };
 
         test("requests keep the daemon alive past its idle time (control)", async () => {
             const timed = await startDaemon(home, TTL);
             try {
                 for (let i = 0; i < 8; i++) {
-                    assert.equal((await listSources()).status, 200);
+                    assert.equal((await listSources())?.status, 200, "the control daemon stopped although it was used");
                     await new Promise((resolve) => setTimeout(resolve, 300));
                 }
                 assert.equal(timed.proc.exitCode, null, "the control daemon stopped although it was used");
