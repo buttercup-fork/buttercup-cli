@@ -11,6 +11,7 @@ import { runCommand } from "./run.js";
 import { injectCommand } from "./inject.js";
 import * as env from "./env.js";
 import * as setup from "./setup.js";
+import * as helpers from "./helpers.js";
 import { getPackageInfo } from "../library/package.js";
 import { ErrorCode, IMPORT_FORMATS } from "../types.js";
 
@@ -141,6 +142,13 @@ const COMMANDS: Record<string, Command> = {
         run: setup.setup
     },
     "preset list": { options: {}, positionals: [0, 0], run: ctx => setup.presetList(ctx) },
+    "helper docker": { options: { id: ID, remove: { type: "boolean" } }, positionals: [1, 2], run: helpers.helperDocker },
+    "helper git": { options: { id: ID }, positionals: [1, 2], run: helpers.helperGit },
+    "helper aws": { options: { id: ID }, positionals: [1, 2], run: helpers.helperAws },
+    "helper list": { options: {}, positionals: [0, 0], run: ctx => helpers.helperList(ctx) },
+    // Run by git and AWS through the lines bcup helper prints, not by people
+    "credential git": { options: { id: ID, host: { type: "string" } }, positionals: [0, 1], run: helpers.credentialGit },
+    "credential aws": { options: { id: ID }, positionals: [0, 0], run: helpers.credentialAws },
     "daemon stop": { options: {}, positionals: [0, 0], run: ctx => commands.daemonStop(ctx) },
     help: { options: {}, positionals: [0, Infinity], run: async () => console.log(usage()) }
 };
@@ -149,7 +157,7 @@ const COMMANDS: Record<string, Command> = {
 export const COMMAND_NAMES = Object.keys(COMMANDS);
 
 /** Commands with a second word */
-const GROUPS = new Set(["vault", "daemon", "entry", "group", "ssh", "env", "preset"]);
+const GROUPS = new Set(["vault", "daemon", "entry", "group", "ssh", "env", "preset", "helper", "credential"]);
 
 export function usage(): string {
     return [
@@ -219,6 +227,17 @@ export function usage(): string {
         "                              --allow-batch for a .cmd program such as npm)",
         "  preset list                 The presets: gh, aws, npm and more, and your own",
         "                              (<config folder>/presets/<name>.json)",
+        "  helper docker <registry> <entry>",
+        "                              docker gets the entry's username and password for",
+        "                              that registry (--remove to stop); prints credHelpers",
+        "  helper git <https://host> <entry>",
+        "                              Print a ~/.gitconfig section: git asks bcup for that",
+        "                              server's username and password",
+        "  helper aws <profile> <entry>",
+        "                              Print a ~/.aws/config profile with credential_process",
+        "                              (username = access key id, password = secret key)",
+        "  helper list                 The docker registries bcup serves",
+        "  credential git | aws        Run by git and AWS through those lines",
         "  daemon stop                 Stop the daemon",
         "  help                        This text",
         "",

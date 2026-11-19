@@ -64,6 +64,11 @@ const SWEEP = [
     ["env show", ["s/Work/Envy"], null, 0],
     ["preset list", [], null, 0],
     ["setup", ["gh", "s/Work/Mail", "--shell", "bash"], null, 0],
+    ["helper git", ["https://git.example", "s/Work/Mail"], null, 0],
+    ["helper aws", ["work", "s/Work/Mail"], null, 0],
+    ["helper docker", ["registry.example", "s/Work/Mail"], null, 0],
+    ["helper list", [], null, 0],
+    ["helper docker", ["registry.example", "--remove"], null, 0],
     ["search", ["mail"], null, 0],
     ["entry edit", ["s/Work/Mail", "--title", "Mail2"], null, 0],
     ["entry set", ["s/Work/Mail2", "otp"], null, 2, /--stdin/],
@@ -86,7 +91,7 @@ const SWEEP = [
 ];
 
 /** Commands with their own checks instead of a sweep step */
-const NOT_SWEPT = new Set(["help"]);
+const NOT_SWEPT = new Set(["help", "credential git", "credential aws"]); // tool protocols, not JSON: credhelpers.test.mjs
 
 describe("scripting (B-330)", () => {
     let daemon;
