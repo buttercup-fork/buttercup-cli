@@ -10,6 +10,7 @@ import * as ssh from "./ssh.js";
 import { runCommand } from "./run.js";
 import { injectCommand } from "./inject.js";
 import * as env from "./env.js";
+import * as setup from "./setup.js";
 import { getPackageInfo } from "../library/package.js";
 import { ErrorCode, IMPORT_FORMATS } from "../types.js";
 
@@ -110,7 +111,10 @@ const COMMANDS: Record<string, Command> = {
             env: { type: "string", multiple: true },
             "env-file": { type: "string", multiple: true },
             "allow-batch": { type: "boolean" },
-            "allow-var": { type: "string", multiple: true }
+            "allow-var": { type: "string", multiple: true },
+            preset: { type: "string" },
+            entry: { type: "string" },
+            id: ID
         },
         positionals: [0, 0],
         passThrough: true,
@@ -131,6 +135,12 @@ const COMMANDS: Record<string, Command> = {
         run: env.envImport
     },
     "env show": { options: { id: ID, reveal: { type: "boolean" } }, positionals: [0, 1], run: env.envShow },
+    setup: {
+        options: { id: ID, shell: { type: "string" }, program: { type: "string" }, "allow-batch": { type: "boolean" } },
+        positionals: [1, 2],
+        run: setup.setup
+    },
+    "preset list": { options: {}, positionals: [0, 0], run: ctx => setup.presetList(ctx) },
     "daemon stop": { options: {}, positionals: [0, 0], run: ctx => commands.daemonStop(ctx) },
     help: { options: {}, positionals: [0, Infinity], run: async () => console.log(usage()) }
 };
@@ -139,7 +149,7 @@ const COMMANDS: Record<string, Command> = {
 export const COMMAND_NAMES = Object.keys(COMMANDS);
 
 /** Commands with a second word */
-const GROUPS = new Set(["vault", "daemon", "entry", "group", "ssh", "env"]);
+const GROUPS = new Set(["vault", "daemon", "entry", "group", "ssh", "env", "preset"]);
 
 export function usage(): string {
     return [
@@ -191,7 +201,9 @@ export function usage(): string {
         "                              --env-file <file> (NAME=value, bcup://Vault/Group/",
         "                              Entry/field looked up), --allow-var <NAME> (PATH,",
         "                              NODE_OPTIONS and other loader variables from an",
-        "                              entry), --allow-batch (Windows .cmd/.bat, npm)",
+        "                              entry), --allow-batch (Windows .cmd/.bat, npm),",
+        "                              --preset <name> --entry <entry> (a tool's token",
+        "                              from the entry, see preset list; or --id <id>)",
         "  inject -i <template> -o <file>",
         "                              Fill {{ bcup://Vault/Group/Entry/field }} placeholders:",
         "                              a new file only you can read (--force replaces one),",
@@ -201,6 +213,12 @@ export function usage(): string {
         "                              bcup run --env (--create: a new entry; --replace:",
         "                              change values it has). Delete the file after",
         "  env show <entry>            The entry's variable names (--reveal: NAME=value lines)",
+        "  setup <preset> <entry>      Print a shell function that runs the preset's program",
+        "                              with the entry's token, for your shell's startup file",
+        "                              (--shell bash, zsh, fish or powershell; --program;",
+        "                              --allow-batch for a .cmd program such as npm)",
+        "  preset list                 The presets: gh, aws, npm and more, and your own",
+        "                              (<config folder>/presets/<name>.json)",
         "  daemon stop                 Stop the daemon",
         "  help                        This text",
         "",

@@ -175,6 +175,9 @@ export async function resolveEnv(payload: ResolveEnvPayload): Promise<ResolveEnv
         if (typeof ref !== "object" || ref === null) throw new DaemonError(ErrorCode.Usage, "Each entry and reference must be an object");
     }
     if (!refs.every(ref => isText(ref.field))) throw new DaemonError(ErrorCode.Usage, "Each reference needs a field");
+    if (!refs.every(ref => ref.optional === undefined || typeof ref.optional === "boolean")) {
+        throw new DaemonError(ErrorCode.Usage, "optional must be true or false");
+    }
     const response: ResolveEnvResponse = { entries: [], refs: [] };
     for (const ref of entries) {
         const found = await findEntry(ref);
@@ -182,7 +185,17 @@ export async function resolveEnv(payload: ResolveEnvPayload): Promise<ResolveEnv
         response.entries.push({ ...foundIn(found), names: Object.keys(variables), variables: namesOnly ? {} : variables });
     }
     for (const ref of refs) {
-        response.refs.push(await getField(ref));
+        const found = await findEntry(ref);
+        const read = readField(found.entry, ref.field);
+        if (!read) {
+            if (ref.optional === true) {
+                response.refs.push({ ...foundIn(found), field: ref.field, present: false });
+                continue;
+            }
+            throw new DaemonError(ErrorCode.NotFound, `${found.entry.getProperty("title") ?? "The entry"} has no field ${ref.field}`);
+        }
+        // namesOnly (bcup setup, B-795 F5): whether the field is there, never its value
+        response.refs.push({ ...foundIn(found), field: ref.field, present: true, ...(namesOnly ? {} : { value: read.value }) });
     }
     return response;
 }
