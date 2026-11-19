@@ -246,6 +246,15 @@ function parse(args: Array<string>, options: Options) {
     }
 }
 
+/** A pass-through command (bcup run) with no -- before its program */
+function missingDashes(name: string) {
+    const hint =
+        process.platform === "win32"
+            ? `\nIn PowerShell, write '--' in quotes: PowerShell drops a bare -- when it calls bcup.ps1.`
+            : "";
+    return usageError(`bcup ${name} needs -- before the program: bcup ${name} [options] -- <program> [args...]${hint}`);
+}
+
 async function welcome(ctx: Context) {
     console.log("");
     console.log(boxen(chalk.bold.green(" Buttercup "), { padding: 0, borderStyle: "singleDouble" }));
@@ -289,6 +298,20 @@ async function run(args: Array<string>, ctx: Context): Promise<void | number> {
         if (end !== -1) {
             passed = rest.slice(end + 1);
             rest = rest.slice(0, end);
+        } else {
+            // No -- at all, so the program's own words reach this parser. Say what is
+            // missing rather than "wrong number of arguments" or "unknown option"
+            // (PowerShell drops a bare -- when it calls npm's bcup.ps1, B-806)
+            let help = false;
+            try {
+                const parsed = parse(rest, command.options);
+                ctx.json = parsed.values.json === true;
+                help = parsed.values.help === true;
+            } catch {
+                // The program's options: the same answer
+            }
+            if (help) return console.log(usage());
+            throw missingDashes(name);
         }
     }
     const { values, positionals } = parse(rest, command.options);
@@ -298,10 +321,7 @@ async function run(args: Array<string>, ctx: Context): Promise<void | number> {
     if (positionals.length < min || positionals.length > max) {
         throw usageError(`Wrong number of arguments for bcup ${name} (see bcup help)`);
     }
-    if (command.passThrough) {
-        if (passed === null) throw usageError(`bcup ${name} needs -- before the program: bcup ${name} [options] -- <program> [args...]`);
-        return command.run(ctx, passed, values as Values);
-    }
+    if (command.passThrough) return command.run(ctx, passed as Array<string>, values as Values);
     return command.run(ctx, positionals, values as Values);
 }
 

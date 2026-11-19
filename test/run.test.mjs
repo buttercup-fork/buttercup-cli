@@ -402,6 +402,24 @@ describe("bcup run (B-772)", () => {
             assert.equal(JSON.parse(json.stdout).error.code, "usage");
         });
 
+        test("no -- before a program (PowerShell drops a bare one, B-806): says so, on Windows with the quoting hint", async () => {
+            // What bcup.ps1 passes on for `bcup run --env x -- node -v` and `... -- node --no-warnings -v`
+            for (const args of [
+                ["run", "--env", "work/Env/App", "node", "-v"],
+                ["run", "--env", "work/Env/App", "node", "--no-warnings", "-v"]
+            ]) {
+                const result = await cli(args);
+                assert.equal(result.code, 2, args.join(" "));
+                assert.match(result.stderr, /needs -- before the program/, args.join(" "));
+                assert.doesNotMatch(result.stderr, /Wrong number of arguments|Unknown option/, args.join(" "));
+                if (process.platform === "win32") assert.match(result.stderr, /In PowerShell, write '--'/, args.join(" "));
+                else assert.doesNotMatch(result.stderr, /PowerShell/, args.join(" "));
+            }
+            const help = await cli(["run", "--help"]);
+            assert.equal(help.code, 0, help.stderr);
+            assert.match(help.stdout, /bcup run/);
+        });
+
         test("an unknown program: exit 3", async () => {
             const result = await cli(["run", "--", "no-such-program-b772"]);
             assert.equal(result.code, 3, result.stderr);
