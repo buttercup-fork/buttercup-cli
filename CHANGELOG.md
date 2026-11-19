@@ -33,7 +33,7 @@ The cli was closed upstream in March 2025. This fork rebuilds it on the current 
  * **Known issues**:
    * `npm audit --omit=dev` reports 4 findings (1 low, 3 moderate) in `fast-xml-parser` and `minimatch`, both reached through core's `webdav`; not fixed in the cli yet
    * `npm install -g` straight from git or a packed tarball fails while some dependencies are installed from git; the README gives the routes that work
-   * In PowerShell, write `'--'` quoted before the program of `bcup run`: PowerShell drops a bare `--` when it calls `bcup.ps1`
+   * In PowerShell, write `'--'` quoted before the program of `bcup run`: PowerShell drops a bare `--` when it calls `bcup.ps1`. Without it, `bcup run` stops with a usage error that says the `--` is missing (on Windows with this hint) and the program does not start
 
 ## 0.5.0 and earlier (upstream)
 
