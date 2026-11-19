@@ -20,6 +20,7 @@ The cli was closed upstream in March 2025. This fork rebuilds it on the current 
    * WebDAV: plain `http` to another computer is refused unless `--allow-http`, and the sign-in is dropped when the server redirects to another port or host (the cli now uses the fork's `@buttercup/fetch`, which uses NodeJS' own fetch)
    * `copy` clears the clipboard after 30 seconds, only if it still holds the copied value; the helper that clears it gets a salted hash, not the value
    * `express`, `iocane`, `minimist`, `body-parser` and the other packages of the old daemon and menus are no longer used
+   * `npm audit` is clean: `fast-xml-parser` (under core's `webdav`) is refreshed to 5.12.1, and an override gives `webdav` `minimatch` 11.0.9, as core does
  * **Features**:
    * Vaults: `status`, `list`, `unlock`, `lock` (`--all`), `vault add` (a file, `--create`, or a WebDAV `https://` URL with `--username`), `vault list`, `vault remove`, `daemon stop`
    * Entries: `get` and `copy` (`--field`), `otp` (time-based codes, computed in the daemon, which sends only the current code), `search`, `generate`
@@ -34,7 +35,6 @@ The cli was closed upstream in March 2025. This fork rebuilds it on the current 
  * **Documentation**:
    * A user guide, `docs/guide.md`: each feature in detail (moved from the README, which now keeps install, quick start and a link), the `--json` output of every command, exit codes, and the security behaviour: the daemon, what crosses its connection, the files on disk, secrets and arguments, the clipboard's limits, and what the cli does not protect against. A test keeps its command table in step with the cli's commands
  * **Known issues**:
-   * `npm audit --omit=dev` reports 4 findings (1 low, 3 moderate) in `fast-xml-parser` and `minimatch`, both reached through core's `webdav`; not fixed in the cli yet
    * `npm install -g` straight from git or a packed tarball fails while some dependencies are installed from git; the README gives the routes that work
    * In PowerShell, write `'--'` quoted before the program of `bcup run`: PowerShell drops a bare `--` when it calls `bcup.ps1`. Without it, `bcup run` stops with a usage error that says the `--` is missing (on Windows with this hint) and the program does not start
 
