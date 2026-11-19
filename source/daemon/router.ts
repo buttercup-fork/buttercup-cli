@@ -69,7 +69,7 @@ function ok(payload?: DaemonResponse["payload"]): DaemonResponse {
 }
 
 async function routeCommand(request: DaemonRequest): Promise<DaemonResponse> {
-    renewTimer();
+    if (request.renew !== false) renewTimer();
     const payload = (request.payload ?? {}) as object;
     switch (request.type) {
         case DaemonCommand.AddVault: {

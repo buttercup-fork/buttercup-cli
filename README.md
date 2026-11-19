@@ -187,7 +187,30 @@ bcup preset list                                    # the presets
 - Preset values rank like `--env`: they beat `--env-file` and your environment, and a variable that `--env` also sets is an error (exit 5).
 - Your own presets: `~/.buttercup/cli/presets/<name>.json`, for example `{ "programs": ["mytool"], "variables": { "MYTOOL_TOKEN": { "field": "password" } } }`. Other keys: `"optional": true` on a variable, `clear` (more variable names to remove), `commands` and `note`. A preset cannot set `PATH`, `NODE_OPTIONS`, `LD_*` and the other loader variables, nor a variable that chooses where the token is sent (names ending in `_HOST`, `_URL`, `_URI`, `_ENDPOINT` or `_SERVER`), and it cannot reuse a shipped preset's name.
 - A token in the environment goes to everything the tool starts: `git` under `gh`, and `gh` extensions, which are other people's code. And it beats the tool's own login (`gh auth login` and the like). For `cargo`, `twine`, `wrangler`, `netlify` and `sentry-cli` the tools' documentation does not say whether it does, so a saved login may win there. `doctl` uses it only in its default context.
-- These checks catch mistakes, not attackers: while a vault is unlocked, any program running as you can ask the daemon for any entry (see How it works). Tools with their own credential helpers (docker, git, AWS `credential_process`) are not covered here yet.
+- These checks catch mistakes, not attackers: while a vault is unlocked, any program running as you can ask the daemon for any entry (see How it works). docker, git and AWS have their own way to ask for credentials: see the next section.
+
+### Credential helpers: docker, git and AWS
+
+These tools ask a helper program for credentials when they need them, so nothing sits in their config files or your environment. You name the entry for each registry, server or profile; bcup never picks one by an entry's URL. The entry's username and password are what the tool gets.
+
+```shell
+# docker: bcup keeps the registry -> entry map, you add the printed credHelpers line to ~/.docker/config.json
+bcup helper docker registry.example.com Work/Tokens/Registry
+# git: prints a [credential "https://..."] section for ~/.gitconfig
+bcup helper git https://git.example.com Work/Tokens/Git
+# AWS: prints a profile with credential_process for ~/.aws/config
+#   (username = access key id, password = secret key, optional AWS_SESSION_TOKEN field)
+bcup helper aws work Work/Tokens/AWS
+```
+
+- Each command checks the entry has a username and a password (no value leaves the daemon), and prints the tool's lines with the entry's id, never its title. It edits none of the tools' files. `bcup helper list` shows the docker registries; `bcup helper docker <registry> --remove` drops one.
+- Helpers only read. git's "store" and "erase" are ignored; docker's are refused, so skip `docker login` and `docker logout` for a registry bcup serves.
+- When the daemon is not running or the vault is locked, a helper says so and gives nothing: it never asks for your master password and never starts the daemon. git then falls back to its usual prompt; docker and AWS report an error. Run `bcup unlock` and try again.
+- Helper requests do not count as use, so the daemon still stops after its idle time even while an editor fetches with git in the background.
+- AWS is told the keys expire in 15 minutes, so it asks again then, and a locked vault takes effect within that time. `AWS_ACCESS_KEY_ID` and the other `AWS_*` variables, when set, win over `credential_process`.
+- The git and AWS lines name your Node and bcup by full path, so a program called `bcup` in the folder where you run git or aws cannot answer instead (Windows looks in that folder first). Run the `bcup helper` command again after you upgrade Node or move bcup. docker finds `docker-credential-bcup` on your PATH; npm installs it next to `bcup`.
+- git answers only `https://` and the exact host in the section (with its port); the empty `helper =` line drops helpers set before it for that server, such as Git Credential Manager, so git asks bcup alone. A username or password with a line break is refused.
+- The same limit as presets: these steps guard against mistakes, and any program running as you can ask an unlocked daemon for any entry.
 
 ### Secrets in config files
 

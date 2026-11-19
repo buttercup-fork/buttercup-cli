@@ -387,6 +387,12 @@ export interface DaemonRequest {
         | ResolveEnvPayload
         | SearchPayload
         | UnlockSourcePayload;
+    /**
+     * false: this request does not count as use, so the idle timer runs on. Credential
+     * helpers send it: git, docker and AWS call them in the background, and those calls
+     * must not keep the vaults unlocked (B-805 H2)
+     */
+    renew?: boolean;
 }
 
 export interface DaemonResponse {
