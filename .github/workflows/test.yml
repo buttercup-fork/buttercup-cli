@@ -20,6 +20,16 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
           cache: npm
+      # bcup setup's shell lines run in the real shells (test/shellLine.test.mjs);
+      # root in Forgejo's job container, sudo on GitHub's hosted runners
+      - name: Shells for the shell-line tests (zsh, fish)
+        run: |
+          if [ "$(id -u)" -eq 0 ]; then SUDO=; else SUDO=sudo; fi
+          $SUDO apt-get update -qq
+          $SUDO apt-get install -y -qq --no-install-recommends zsh fish
       - run: npm ci
-      # Builds, then starts real daemons on port 51020 one test file at a time
+      # Builds, then starts real daemons in temporary homes, one test file at a time;
+      # a shell named here that is missing fails the shell-line tests instead of skipping
       - run: npm test
+        env:
+          BCUP_TEST_SHELLS: bash,zsh,fish

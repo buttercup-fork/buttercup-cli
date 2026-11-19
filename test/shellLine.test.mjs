@@ -203,8 +203,15 @@ function scriptFor(shell, stubDir, definition, program, args) {
 
 const expected = (preset, program, entryArgs, args) => ["run", "--preset", preset, ...entryArgs, "--", program, ...args];
 
+/** CI names the shells it installed (BCUP_TEST_SHELLS=bash,zsh,fish): a missing one fails instead of skipping */
+const REQUIRED = (process.env.BCUP_TEST_SHELLS ?? "").split(",").map((item) => item.trim()).filter(Boolean);
+
 for (const shell of ["bash", "zsh", "fish", "powershell"]) {
     const exe = findShell(shell);
+    if (!exe && REQUIRED.includes(shell)) {
+        test(`${shell} is required here (BCUP_TEST_SHELLS) but not installed`, () => assert.fail(`${shell} not found`));
+        continue;
+    }
     const skip = exe ? false : `${shell} is not installed here`;
 
     describe(`${shell}: the printed function, run in the real shell`, { skip }, () => {
