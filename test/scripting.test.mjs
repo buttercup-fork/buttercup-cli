@@ -115,6 +115,22 @@ describe("scripting (B-330)", () => {
         assert.deepEqual(missing, [], "add these to SWEEP");
     });
 
+    test("the user guide's JSON table has a row for every command, and names no other (B-708)", async () => {
+        const { COMMAND_NAMES } = await import(pathToFileURL(path.join(ROOT, "dist", "cli", "main.js")).href);
+        const guide = readFileSync(path.join(ROOT, "docs", "guide.md"), "utf8");
+        const table = guide.slice(guide.indexOf("### JSON output per command"), guide.indexOf("## Security"));
+        assert.ok(table.length > 0, "docs/guide.md has a JSON output section before Security");
+        const rows = [...table.matchAll(/^\| `([a-z]+(?: [a-z]+)?)` \|/gm)].map((match) => match[1]);
+        const documented = new Set(rows);
+        assert.equal(documented.size, rows.length, "a command has two rows");
+        assert.deepEqual(rows.filter((name) => !COMMAND_NAMES.includes(name)), [], "rows for commands that do not exist");
+        assert.deepEqual(COMMAND_NAMES.filter((name) => name !== "help" && !documented.has(name)), [], "commands without a row");
+        for (const anchor of ["vaults-and-entries", "secrets-for-other-programs", "scripting", "security"]) {
+            assert.ok(guide.includes(`](#${anchor})`), `the contents link to #${anchor}`);
+        }
+        assert.match(readFileSync(path.join(ROOT, "README.md"), "utf8"), /\]\(docs\/guide\.md\)/, "the README links to the guide");
+    });
+
     for (const [command, args, input, code, message] of SWEEP) {
         const label = `bcup ${command} ${args.join(" ").replace(home.home, "~")}`.trim();
         test(`${label}: exit ${code}, JSON on stdout`, async () => {
