@@ -54,6 +54,9 @@
     "typescript": "^6.0.3"
   },
   "overrides": {
-    "@buttercup/fetch": "git+https://github.com/buttercup-fork/fetch.git#master"
+    "@buttercup/fetch": "git+https://github.com/buttercup-fork/fetch.git#master",
+    "webdav": {
+      "minimatch": "^11.0.9"
+    }
   }
 }
