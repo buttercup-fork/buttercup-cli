@@ -12,7 +12,7 @@ How the cli behaves, for people and for scripts: what each feature does and wher
 An entry is `Vault/Group/.../Title`; with one vault, the vault part can be left out (`bcup get Email/GitHub`). When two entries share a title, the cli lists their ids: name one with `--id`.
 
 - `get` and `copy` take `--field`: `password` (the default), `username`, `url`, `notes`, or the name of any other field.
-- `copy` clears the clipboard after 30 seconds (`--clear-after`, 1 to 600), but only if it still holds the copied value. It needs `wl-clipboard` (Wayland), or `xclip` or `xsel` (X11) on Linux. Clipboard history (Windows' Win+V, or a Linux clipboard manager) can keep its own copy.
+- `copy` clears the clipboard after 30 seconds (`--clear-after`, 1 to 600), but only if it still holds the copied value. It needs `wl-clipboard` (Wayland), or `xclip` or `xsel` (X11) on Linux. On Windows the copy is marked so clipboard history (Win+V) and cloud clipboard skip it; a clipboard manager on Linux or macOS can keep its own copy.
 - `otp` supports time-based codes (TOTP). An entry with several codes needs `--field`.
 - `search` looks at titles, usernames and URLs only, in unlocked vaults, outside Trash. Every term must match.
 
@@ -320,7 +320,8 @@ A command's arguments are visible to other programs: on Linux to every user (`ps
 
 - `copy` clears the clipboard after 30 seconds (`--clear-after`, 1 to 600), but only if it still holds the copied value, so you do not lose something you copied since. The clearing is done by a small background copy of bcup that gets only a salted hash of the value, never the value.
 - Until then, any program running as you can read the clipboard.
-- Clipboard history and sync keep their own copies, which bcup cannot clear: Windows' clipboard history (Win+V) and cloud clipboard, clipboard managers on Linux and macOS, and remote desktop sessions that share the clipboard. Use `get` in a pipe, or `bcup run`, where you can.
+- On Windows the copy carries the formats that tell clipboard history (Win+V) and cloud clipboard to skip it, as Buttercup desktop does.
+- Other clipboard history and sync keep their own copies, which bcup cannot clear: clipboard managers on Linux and macOS, and remote desktop sessions that share the clipboard. Use `get` in a pipe, or `bcup run`, where you can.
 
 ### What the cli does not protect against
 
