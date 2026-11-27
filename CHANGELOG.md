@@ -19,6 +19,7 @@ The cli was closed upstream in March 2025. This fork rebuilds it on the current 
    * `vault add` refuses to replace an existing file with a new empty vault
    * WebDAV: plain `http` to another computer is refused unless `--allow-http`, and the sign-in is dropped when the server redirects to another port or host (the cli now uses the fork's `@buttercup/fetch`, which uses NodeJS' own fetch)
    * `copy` clears the clipboard after 30 seconds, only if it still holds the copied value; the helper that clears it gets a salted hash, not the value
+   * Text from a vault (entry titles, usernames, URLs, group names, and messages that quote them) shows control characters as `\xNN` instead of passing them to the terminal, which could act on them (set the clipboard, rewrite the screen). `--json` output and the values `get` prints are unchanged
    * `express`, `iocane`, `minimist`, `body-parser` and the other packages of the old daemon and menus are no longer used
    * `npm audit` is clean: `fast-xml-parser` (under core's `webdav`) is refreshed to 5.12.1, and an override gives `webdav` `minimatch` 11.0.9, as core does
  * **Features**:

@@ -1,6 +1,7 @@
 import { launchDaemon } from "../client/launch.js";
 import { daemonRunning, sendMessage } from "../client/request.js";
 import { CliError } from "./errors.js";
+import { safeText } from "../library/terminal.js";
 import {
     DaemonCommand,
     DaemonRequest,
@@ -15,7 +16,8 @@ export async function call<T>(type: DaemonCommand, payload?: DaemonRequest["payl
     await launchDaemon();
     const response = await sendMessage(payload === undefined ? { type } : { type, payload });
     if (response.status !== DaemonResponseStatus.OK) {
-        throw new CliError(response.code ?? ErrorCode.Error, response.error ?? "Unknown error");
+        // The daemon's messages quote titles from the vault (B-843)
+        throw new CliError(response.code ?? ErrorCode.Error, safeText(response.error ?? "Unknown error"));
     }
     return response.payload as T;
 }

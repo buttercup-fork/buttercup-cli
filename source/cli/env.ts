@@ -7,6 +7,7 @@ import { call } from "./daemon.js";
 import { CliError, usageError } from "./errors.js";
 import { Context, Values, entryRef, output } from "./commands.js";
 import { parseEnvFile } from "./run.js";
+import { safeText } from "../library/terminal.js";
 import { DaemonCommand, EnvImportResponse, ErrorCode, NOT_VARIABLE_NAMES, ResolveEnvResponse } from "../types.js";
 
 /** The daemon takes requests up to 1 MiB */
@@ -62,7 +63,7 @@ export async function envImport(ctx: Context, positionals: Array<string>, values
         const parts = [["added", result.added], ["replaced", result.replaced], ["unchanged", result.unchanged]]
             .filter(([, names]) => names.length > 0)
             .map(([label, names]) => `${label} ${(names as Array<string>).join(", ")}`);
-        console.log(`Imported ${lines.length} variables into ${result.path}: ${parts.join("; ")}`);
+        console.log(`Imported ${lines.length} variables into ${safeText(result.path)}: ${parts.join("; ")}`);
     });
     console.error(`Delete ${input} now: it still holds these values in plain text.`);
 }

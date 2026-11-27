@@ -5,6 +5,7 @@ import { call, listVaults } from "./daemon.js";
 import { usageError } from "./errors.js";
 import { Context, Values, output, pickVault } from "./commands.js";
 import { checkTarget, writeSecretFile } from "../library/secretFile.js";
+import { safeText } from "../library/terminal.js";
 import { DaemonCommand, ExportVaultResponse, IMPORT_FORMATS, ImportFileResponse, ImportFormat } from "../types.js";
 
 const text = (values: Values, name: string): string | undefined => (typeof values[name] === "string" ? (values[name] as string) : undefined);
@@ -25,9 +26,9 @@ export async function exportCommand(ctx: Context, [name]: Array<string>, values:
     // Before any secret leaves the daemon
     const replace = await checkTarget(file, force, "An export");
     const result = await call<ExportVaultResponse>(DaemonCommand.ExportVault, { id: vault.id });
-    console.error(`Warning: ${file} holds every password of ${result.vault.name} in plain text. Keep it safe and delete it when done.`);
+    console.error(`Warning: ${file} holds every password of ${safeText(result.vault.name)} in plain text. Keep it safe and delete it when done.`);
     await writeSecretFile(file, result.csv, replace);
-    output(ctx, { vault: result.vault, output: file }, () => console.log(`Exported ${result.vault.name} to ${file}`));
+    output(ctx, { vault: result.vault, output: file }, () => console.log(`Exported ${safeText(result.vault.name)} to ${file}`));
 }
 
 export async function importCommand(ctx: Context, [name]: Array<string>, values: Values) {
@@ -47,6 +48,6 @@ export async function importCommand(ctx: Context, [name]: Array<string>, values:
         group
     });
     output(ctx, result, () =>
-        console.log(`Imported ${result.imported.entries} entries in ${result.imported.groups} groups into ${result.path}`)
+        console.log(`Imported ${result.imported.entries} entries in ${result.imported.groups} groups into ${safeText(result.path)}`)
     );
 }

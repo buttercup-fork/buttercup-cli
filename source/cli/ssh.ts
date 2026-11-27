@@ -6,6 +6,7 @@ import { call } from "./daemon.js";
 import { CliError, usageError } from "./errors.js";
 import { Context, Values, entryRef, output } from "./commands.js";
 import { system32, which } from "../library/which.js";
+import { safeText } from "../library/terminal.js";
 import { DaemonCommand, ErrorCode, GetFieldResponse } from "../types.js";
 
 const DEFAULT_LIFETIME = 3600;
@@ -61,6 +62,6 @@ export async function sshAdd(ctx: Context, positionals: Array<string>, values: V
         throw new CliError(ErrorCode.Error, `ssh-add failed: ${stderr.trim() || `exit code ${code}${hint}`}`);
     }
     output(ctx, { vault: found.vault, entry: found.entry, lifetime, confirm }, () =>
-        console.log(`Added ${found.entry.title} to ssh-agent for ${lifetime} s${confirm ? ", confirming each use" : ""}`)
+        console.log(`Added ${safeText(found.entry.title)} to ssh-agent for ${lifetime} s${confirm ? ", confirming each use" : ""}`)
     );
 }
