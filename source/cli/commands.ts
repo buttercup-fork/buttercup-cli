@@ -6,6 +6,7 @@ import { call, daemonRunning, listVaults } from "./daemon.js";
 import { CliError, usageError } from "./errors.js";
 import { readPassword, readPasswordPair } from "./password.js";
 import { INSECURE_MESSAGE, isWebDAVArgument, parseWebDAVURL } from "../library/webdav.js";
+import { safeText } from "../library/terminal.js";
 import { copyAndClear, findTool } from "./clipboard.js";
 import { DEFAULT_LENGTH, MAX_LENGTH, MIN_LENGTH, generatePassword } from "./generate.js";
 import {
@@ -60,8 +61,8 @@ export function pickVault(vaults: Array<VaultDescription>, name: string | undefi
     if (vaults.length === 0) {
         throw new CliError(ErrorCode.NotFound, "No vaults yet: add one with bcup vault add <file>");
     }
-    const names = vaults.map(vault => vault.name).join(", ");
-    throw usageError(`Several vaults (${names}): name one, as in bcup ${command} ${vaults[0].name}`);
+    const names = vaults.map(vault => safeText(vault.name)).join(", ");
+    throw usageError(`Several vaults (${names}): name one, as in bcup ${command} ${safeText(vaults[0].name)}`);
 }
 
 /**
@@ -87,17 +88,17 @@ export async function status(ctx: Context) {
         console.log(`Daemon   ${running ? chalk.green("running") : chalk.red("not running")}`);
         if (!vaults) return;
         console.log(vaults.length === 0 ? "Vaults   none (bcup vault add <file>)" : "Vaults");
-        for (const vault of vaults) console.log(`  ${vault.name}  ${colourStatus(vault.status)}`);
+        for (const vault of vaults) console.log(`  ${safeText(vault.name)}  ${colourStatus(vault.status)}`);
     });
 }
 
 function printTree(groups: Array<GroupTree>, entries: Array<EntrySummary>, indent: string) {
     for (const entry of entries) {
-        const extra = [entry.username, entry.url].filter(Boolean).map(item => chalk.dim(item as string));
-        console.log(`${indent}${entry.title}${extra.length ? "  " + extra.join("  ") : ""}`);
+        const extra = [entry.username, entry.url].filter(Boolean).map(item => chalk.dim(safeText(item as string)));
+        console.log(`${indent}${safeText(entry.title)}${extra.length ? "  " + extra.join("  ") : ""}`);
     }
     for (const group of groups) {
-        console.log(`${indent}${chalk.bold(group.title)}/`);
+        console.log(`${indent}${chalk.bold(safeText(group.title))}/`);
         printTree(group.groups, group.entries, `${indent}  `);
     }
 }
@@ -106,7 +107,7 @@ export async function list(ctx: Context, [target]: Array<string>) {
     const { vault, groups } = resolvePath(await listVaults(), target, "list");
     const tree = await call<ListTreeResponse>(DaemonCommand.ListTree, { id: vault.id, path: groups });
     output(ctx, tree, () => {
-        console.log(chalk.bold([tree.vault.name, ...groups].join("/")));
+        console.log(chalk.bold(safeText([tree.vault.name, ...groups].join("/"))));
         printTree(tree.groups, tree.entries, "  ");
     });
 }
@@ -115,7 +116,7 @@ export async function unlock(ctx: Context, [name]: Array<string>, values: Values
     const vault = pickVault(await listVaults(), name, "unlock");
     const masterPassword = await readPassword({ fromStdin: values["password-stdin"] === true });
     const { vault: unlocked } = await call<UnlockSourceResponse>(DaemonCommand.UnlockSource, { id: vault.id, masterPassword });
-    output(ctx, { vault: vaultSummary(unlocked) }, () => console.log(`Unlocked ${unlocked.name}`));
+    output(ctx, { vault: vaultSummary(unlocked) }, () => console.log(`Unlocked ${safeText(unlocked.name)}`));
 }
 
 export async function lock(ctx: Context, [name]: Array<string>, values: Values) {
@@ -129,7 +130,7 @@ export async function lock(ctx: Context, [name]: Array<string>, values: Values) 
     );
     const locked = lockedIDs.map(id => ({ id, name: vaults.find(vault => vault.id === id)?.name ?? id }));
     output(ctx, { locked }, () => {
-        console.log(locked.length === 0 ? "No vault was unlocked" : `Locked ${locked.map(item => item.name).join(", ")}`);
+        console.log(locked.length === 0 ? "No vault was unlocked" : `Locked ${locked.map(item => safeText(item.name)).join(", ")}`);
     });
 }
 
@@ -200,7 +201,7 @@ export async function vaultAdd(ctx: Context, [target]: Array<string>, values: Va
     const { sourceID } = await call<AddVaultResponse>(DaemonCommand.AddVault, added.payload);
     const found = (await listVaults()).find(vault => vault.id === sourceID);
     const summary = found ? vaultSummary(found) : { id: sourceID, name: added.name, status: "unlocked" };
-    output(ctx, { vault: summary }, () => console.log(`${create ? "Created" : "Added"} ${added.name} (${added.where})`));
+    output(ctx, { vault: summary }, () => console.log(`${create ? "Created" : "Added"} ${safeText(added.name)} (${safeText(added.where)})`));
 }
 
 export async function vaultList(ctx: Context) {
@@ -211,7 +212,7 @@ export async function vaultList(ctx: Context) {
             return;
         }
         const table = new Table({ head: ["Name", "Status", "Type", "ID"].map(head => chalk.bold(head)) });
-        for (const vault of vaults) table.push([vault.name, colourStatus(vault.status), vault.type, vault.id]);
+        for (const vault of vaults) table.push([safeText(vault.name), colourStatus(vault.status), vault.type, vault.id]);
         console.log(table.toString());
     });
 }
@@ -219,7 +220,7 @@ export async function vaultList(ctx: Context) {
 export async function vaultRemove(ctx: Context, [name]: Array<string>) {
     const vault = pickVault(await listVaults(), name, "vault remove");
     await call(DaemonCommand.RemoveSources, { id: vault.id });
-    output(ctx, { removed: { id: vault.id, name: vault.name } }, () => console.log(`Removed ${vault.name} (the file stays)`));
+    output(ctx, { removed: { id: vault.id, name: vault.name } }, () => console.log(`Removed ${safeText(vault.name)} (the file stays)`));
 }
 
 /** An entry by "Vault/Group/.../Title" or by --id, never both */
@@ -259,7 +260,7 @@ export async function copy(ctx: Context, positionals: Array<string>, values: Val
     const { value, ...result } = await call<GetFieldResponse>(DaemonCommand.GetField, { ...ref, field: fieldOf(values) ?? "password" });
     await copyAndClear(tool, value, clearAfter);
     output(ctx, { ...result, copied: true, clearAfter }, () =>
-        console.log(`Copied the ${result.field} of ${result.entry.title}; the clipboard is cleared in ${clearAfter} s`)
+        console.log(`Copied the ${safeText(result.field)} of ${safeText(result.entry.title)}; the clipboard is cleared in ${clearAfter} s`)
     );
 }
 
@@ -276,11 +277,11 @@ export async function search(ctx: Context, terms: Array<string>) {
     output(ctx, result, () => {
         if (result.results.length === 0) console.log("No matches");
         for (const { path: entryPath, entry } of result.results) {
-            const extra = [entry.username, entry.url].filter(Boolean).map(item => chalk.dim(item as string));
-            console.log(`${entryPath}${extra.length ? "  " + extra.join("  ") : ""}`);
+            const extra = [entry.username, entry.url].filter(Boolean).map(item => chalk.dim(safeText(item as string)));
+            console.log(`${safeText(entryPath)}${extra.length ? "  " + extra.join("  ") : ""}`);
         }
         if (result.skipped.length > 0) {
-            console.error(`Not searched (locked): ${result.skipped.map(vault => vault.name).join(", ")}`);
+            console.error(`Not searched (locked): ${result.skipped.map(vault => safeText(vault.name)).join(", ")}`);
         }
     });
 }

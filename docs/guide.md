@@ -200,6 +200,7 @@ name: {{ .Values.name }}            # not bcup://: left as it is
 
 - Every command takes `--json` and prints one JSON object on stdout: `{ "version": 1, ... }`. `version` is the format's version, not the cli's; `bcup --version --json` gives the cli's own as `cli`. `help` stays text.
 - An error is `{ "version": 1, "error": { "code": "...", "message": "..." } }` on stdout, with the exit code below. Without `--json`, the message goes to stderr as `bcup: <message>`.
+- Text output shows control characters in vault text (titles, usernames, URLs, group names) as `\xNN`, so a shared vault cannot send your terminal commands through them. `--json` carries the text as it is (JSON escapes it), and `get` prints the value it was asked for unchanged.
 - Messages name a vault, entry, field, variable or line, never a secret value. `--verbose` adds a stack trace for unexpected errors (not for usage or not-found errors).
 - `--json` belongs to bcup only before `--` in `bcup run`: everything after `--` is the program's.
 

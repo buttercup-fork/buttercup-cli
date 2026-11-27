@@ -4,6 +4,7 @@ import { call, listVaults } from "./daemon.js";
 import { usageError } from "./errors.js";
 import { Context, Values, entryRef, generateFromOptions, output, resolvePath } from "./commands.js";
 import { confirmOrYes, readPassword, readSecretValue } from "./password.js";
+import { safeText } from "../library/terminal.js";
 import { DaemonCommand, EntryChangeResponse, GroupChangeResponse, GroupRef, GroupTarget } from "../types.js";
 
 const text = (values: Values, name: string): string | undefined => (typeof values[name] === "string" ? (values[name] as string) : undefined);
@@ -62,7 +63,7 @@ export async function entryAdd(ctx: Context, [path]: Array<string>, values: Valu
         if (value !== undefined) properties[name] = value;
     }
     const result = await call<EntryChangeResponse>(DaemonCommand.EntryCreate, { id: vault.id, path: groups, properties });
-    output(ctx, result, () => console.log(`Added ${result.path}`));
+    output(ctx, result, () => console.log(`Added ${safeText(result.path)}`));
 }
 
 export async function entryEdit(ctx: Context, positionals: Array<string>, values: Values) {
@@ -75,7 +76,7 @@ export async function entryEdit(ctx: Context, positionals: Array<string>, values
     if (title !== undefined) checkTitle(title);
     const ref = await entryRef(positionals, values, "entry edit");
     const result = await call<EntryChangeResponse>(DaemonCommand.EntryEdit, { ...ref, title, username, url });
-    output(ctx, result, () => console.log(`Changed ${result.path}`));
+    output(ctx, result, () => console.log(`Changed ${safeText(result.path)}`));
 }
 
 function checkField(field: string) {
@@ -93,7 +94,7 @@ export async function entrySet(ctx: Context, positionals: Array<string>, values:
     const ref = await entryRef(refPositionals, values, "entry set");
     const value = generate ? generateFromOptions(values) : await readSecretValue(fromStdin, field);
     const result = await call<EntryChangeResponse>(DaemonCommand.EntrySet, { ...ref, field, value });
-    output(ctx, { ...result, field }, () => console.log(`Set ${field} of ${result.path}`));
+    output(ctx, { ...result, field }, () => console.log(`Set ${field} of ${safeText(result.path)}`));
 }
 
 export async function entryUnset(ctx: Context, positionals: Array<string>, values: Values) {
@@ -101,7 +102,7 @@ export async function entryUnset(ctx: Context, positionals: Array<string>, value
     checkField(field);
     const ref = await entryRef(refPositionals, values, "entry unset");
     const result = await call<EntryChangeResponse>(DaemonCommand.EntryUnset, { ...ref, field });
-    output(ctx, { ...result, field }, () => console.log(`Removed ${field} from ${result.path}`));
+    output(ctx, { ...result, field }, () => console.log(`Removed ${field} from ${safeText(result.path)}`));
 }
 
 export async function entryMove(ctx: Context, positionals: Array<string>, values: Values) {
@@ -110,7 +111,7 @@ export async function entryMove(ctx: Context, positionals: Array<string>, values
     const to = await target(destination, "entry move");
     if (ref.id !== undefined && ref.id !== to.id) throw usageError("Entries can only move within the same vault");
     const result = await call<EntryChangeResponse>(DaemonCommand.EntryMove, { ...ref, target: to });
-    output(ctx, result, () => console.log(`Moved to ${result.path}`));
+    output(ctx, result, () => console.log(`Moved to ${safeText(result.path)}`));
 }
 
 export async function entryDelete(ctx: Context, positionals: Array<string>, values: Values) {
@@ -119,7 +120,7 @@ export async function entryDelete(ctx: Context, positionals: Array<string>, valu
     if (permanent) await confirmOrYes(values.yes === true, `Delete ${positionals[0] ?? text(values, "id")} for good?`);
     const result = await call<EntryChangeResponse>(DaemonCommand.EntryDelete, { ...ref, permanent });
     output(ctx, result, () =>
-        console.log(result.deleted === "permanent" ? `Deleted ${result.path} for good` : `Moved ${result.entry.title} to Trash`)
+        console.log(result.deleted === "permanent" ? `Deleted ${safeText(result.path)} for good` : `Moved ${safeText(result.entry.title)} to Trash`)
     );
 }
 
@@ -127,7 +128,7 @@ export async function groupAdd(ctx: Context, [path]: Array<string>) {
     const { vault, groups } = resolvePath(await listVaults(), path, "group add");
     if (groups.length === 0) throw usageError("Name the new group: bcup group add Vault/Group");
     const result = await call<GroupChangeResponse>(DaemonCommand.GroupCreate, { id: vault.id, path: groups });
-    output(ctx, result, () => console.log(`Added ${result.path}`));
+    output(ctx, result, () => console.log(`Added ${safeText(result.path)}`));
 }
 
 export async function groupRename(ctx: Context, positionals: Array<string>, values: Values) {
@@ -135,7 +136,7 @@ export async function groupRename(ctx: Context, positionals: Array<string>, valu
     checkTitle(title);
     const ref = await groupRef(refPositionals, values, "group rename");
     const result = await call<GroupChangeResponse>(DaemonCommand.GroupRename, { ...ref, title });
-    output(ctx, result, () => console.log(`Renamed to ${result.path}`));
+    output(ctx, result, () => console.log(`Renamed to ${safeText(result.path)}`));
 }
 
 export async function groupMove(ctx: Context, positionals: Array<string>, values: Values) {
@@ -144,7 +145,7 @@ export async function groupMove(ctx: Context, positionals: Array<string>, values
     const to = await target(destination, "group move");
     if (ref.id !== undefined && ref.id !== to.id) throw usageError("Groups can only move within the same vault");
     const result = await call<GroupChangeResponse>(DaemonCommand.GroupMove, { ...ref, target: to });
-    output(ctx, result, () => console.log(`Moved to ${result.path}`));
+    output(ctx, result, () => console.log(`Moved to ${safeText(result.path)}`));
 }
 
 export async function groupDelete(ctx: Context, positionals: Array<string>, values: Values) {
@@ -155,6 +156,6 @@ export async function groupDelete(ctx: Context, positionals: Array<string>, valu
     }
     const result = await call<GroupChangeResponse>(DaemonCommand.GroupDelete, { ...ref, permanent });
     output(ctx, result, () =>
-        console.log(result.deleted === "permanent" ? `Deleted ${result.path} for good` : `Moved ${result.group.title} to Trash`)
+        console.log(result.deleted === "permanent" ? `Deleted ${safeText(result.path)} for good` : `Moved ${safeText(result.group.title)} to Trash`)
     );
 }
