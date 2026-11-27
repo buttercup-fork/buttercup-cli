@@ -23,7 +23,26 @@ interface Tool {
 
 type ToolName = "wl-clipboard" | "xclip" | "xsel" | "pbcopy" | "powershell";
 
-const POWERSHELL_ARGS = ["-NoProfile", "-NonInteractive", "-Command"];
+const POWERSHELL_ARGS = ["-NoProfile", "-NonInteractive", "-STA", "-Command"];
+
+/** Clipboard formats Windows reads as "keep this out of clipboard history and cloud clipboard" (B-844, as desktop's B-8) */
+export const WINDOWS_CONCEAL_FORMATS = ["ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard"];
+
+/**
+ * Windows copy: the text plus the three formats, each a DWORD 0. Set-Clipboard cannot add
+ * formats, so this goes through .NET's DataObject; SetDataObject(..., $true) keeps the
+ * data after PowerShell exits. An empty value clears the clipboard.
+ */
+const WINDOWS_COPY = [
+    "Add-Type -AssemblyName System.Windows.Forms",
+    "[Console]::InputEncoding = [Text.Encoding]::UTF8",
+    "$v = [Console]::In.ReadToEnd()",
+    "if ($v.Length -eq 0) { [Windows.Forms.Clipboard]::Clear(); exit 0 }",
+    "$d = New-Object Windows.Forms.DataObject",
+    "$d.SetData([Windows.Forms.DataFormats]::UnicodeText, $v)",
+    `foreach ($f in @(${WINDOWS_CONCEAL_FORMATS.map(name => `'${name}'`).join(", ")})) { $d.SetData($f, [IO.MemoryStream]::new([byte[]](0, 0, 0, 0))) }`,
+    "[Windows.Forms.Clipboard]::SetDataObject($d, $true)"
+].join("; ");
 
 function toolByName(name: ToolName): Tool | null {
     switch (name) {
@@ -32,7 +51,7 @@ function toolByName(name: ToolName): Tool | null {
             const exe = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
             return {
                 name,
-                copy: [exe, [...POWERSHELL_ARGS, "[Console]::InputEncoding = [Text.Encoding]::UTF8; $v = [Console]::In.ReadToEnd(); if ($v.Length -eq 0) { Set-Clipboard -Value $null } else { Set-Clipboard -Value $v }"]],
+                copy: [exe, [...POWERSHELL_ARGS, WINDOWS_COPY]],
                 paste: [exe, [...POWERSHELL_ARGS, "[Console]::OutputEncoding = [Text.Encoding]::UTF8; $c = Get-Clipboard -Raw; if ($c) { [Console]::Out.Write($c) }"]]
             };
         }
