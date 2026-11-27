@@ -18,8 +18,7 @@
 // - The WebDAV password is stored only inside core's encrypted credentials.
 // - Changes are saved to the server; unlock fetches the vault from it again.
 // - A redirect to another host carries no sign-in.
-// - Until release day (B-709), the cli's core has no WebDAV size limit (B-629): that
-//   test is skipped on such a core and runs once the lock is bumped.
+// - A vault over core's WebDAV size limit is refused (B-629).
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -70,8 +69,6 @@ async function remoteVault(server, remotePath) {
     writeFileSync(file, server.files.get(remotePath));
     return readVaultFile(file, PASSWORD);
 }
-
-const SIZE_LIMIT = await coreHasSizeLimit();
 
 const countFor = (server, remotePath, method = null) =>
     server.requests.filter((item) => item.path === remotePath && (method === null || item.method === method)).length;
@@ -324,7 +321,7 @@ describe("WebDAV vaults (4a)", () => {
         });
     });
 
-    test("a vault over the size limit is refused (B-629)", { skip: !SIZE_LIMIT && "B-709: the cli's core has no WebDAV size limit until release day" }, async () => {
+    test("a vault over the size limit is refused (B-629)", async () => {
         const big = await startWebDAVServer({
             intercept: (req, res, urlPath) => {
                 if (req.method !== "GET" || urlPath !== "/big.bcup") return false;
@@ -353,13 +350,3 @@ describe("WebDAV vaults (4a)", () => {
         }
     });
 });
-
-/** Whether the locked core enforces the WebDAV size limit (B-629, core after f46a5c3) */
-async function coreHasSizeLimit() {
-    const { Credentials, WebDAVDatasource, init } = await import("buttercup");
-    init();
-    const datasource = new WebDAVDatasource(
-        Credentials.fromDatasource({ type: "webdav", endpoint: "http://127.0.0.1:9", path: "/x.bcup" }, "x")
-    );
-    return typeof datasource._maxDataSize === "number";
-}

@@ -102,9 +102,7 @@ describe("export and import (3d)", () => {
             assert.equal(statSync(at("out.csv")).mode & 0o777, 0o600);
         });
 
-        // todo until release day (B-709): the exporter fix is on Forgejo only (AD-7), the
-        // lock has GitHub's 837aa28 without it. Then the todo goes and this must pass.
-        test("escapes cells a spreadsheet would run as a formula (B-678)", { todo: "B-709: exporter 85472a1 lands on release day" }, async () => {
+        test("escapes cells a spreadsheet would run as a formula (B-678)", async () => {
             const csv = readFileSync(at("out.csv"), "utf8");
             assert.ok(csv.includes(`'${FORMULA}`.replaceAll('"', '""')), "the formula cell is not escaped");
         });
@@ -213,10 +211,7 @@ describe("export and import (3d)", () => {
             assert.equal(byTitle("Outside").getLoginEntryLink(), null, "a login link to an entry outside the file was kept");
         });
 
-        // The locked importer (4e6b7f2) drops the file's entry ids, so links inside the
-        // file cannot be matched until its B-681 fix lands on release day (B-709); until
-        // then they are dropped too
-        test("links inside the file are kept, moved to the new entries", { todo: "B-709: importer 13ff6dc lands on release day" }, async () => {
+        test("links inside the file are kept, moved to the new entries", async () => {
             const byTitle = await importLinks("Links inside");
             assert.equal(byTitle("Linker").getPropertyLink("password")?.entryID, byTitle("Target").id, "the link inside the file was not remapped");
         });
