@@ -37,10 +37,10 @@
   },
   "homepage": "https://github.com/buttercup-fork/buttercup-cli#readme",
   "dependencies": {
-    "@buttercup/exporter": "git+https://github.com/buttercup-fork/buttercup-exporter.git#master",
-    "@buttercup/importer": "git+https://github.com/buttercup-fork/buttercup-importer.git#master",
+    "@buttercup/exporter": "npm:@buttercup-fork/exporter@^1.2.1",
+    "@buttercup/importer": "npm:@buttercup-fork/importer@^3.2.1",
     "boxen": "^9.0.0",
-    "buttercup": "git+https://github.com/buttercup-fork/buttercup-core.git#master",
+    "buttercup": "npm:@buttercup-fork/core@^8.1.1",
     "chalk": "^6.0.1",
     "cli-table3": "^0.6.5",
     "configstore": "^8.0.0",
@@ -54,7 +54,7 @@
     "typescript": "^6.0.3"
   },
   "overrides": {
-    "@buttercup/fetch": "git+https://github.com/buttercup-fork/fetch.git#master",
+    "@buttercup/fetch": "npm:@buttercup-fork/fetch@^0.4.0",
     "webdav": {
       "minimatch": "^11.0.9"
     }
