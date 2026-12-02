@@ -1,5 +1,5 @@
 {
-  "name": "buttercup-cli",
+  "name": "@buttercup-fork/cli",
   "version": "0.5.0",
   "description": "Buttercup command line application",
   "type": "module",
