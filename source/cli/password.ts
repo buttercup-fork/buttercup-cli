@@ -8,7 +8,11 @@ export interface PasswordOptions {
     fromStdin: boolean;
     /** Ask twice on a terminal (creating a vault) */
     confirm?: boolean;
+    /** What the terminal prompt asks for: the vault's master password unless set (B-897) */
+    label?: string;
 }
+
+const VAULT_PASSWORD = "Vault password";
 
 async function readStdin(): Promise<string> {
     const chunks: Array<Buffer> = [];
@@ -69,7 +73,7 @@ export async function readPasswordPair({ fromStdin, confirm = false }: PasswordO
     return [master, webdav];
 }
 
-export async function readPassword({ fromStdin, confirm = false }: PasswordOptions): Promise<string> {
+export async function readPassword({ fromStdin, confirm = false, label = VAULT_PASSWORD }: PasswordOptions): Promise<string> {
     if (fromStdin) {
         // The first line; a trailing newline from `echo` or a file is not part of it
         const [line = ""] = (await readStdin()).split(/\r?\n/);
@@ -79,9 +83,9 @@ export async function readPassword({ fromStdin, confirm = false }: PasswordOptio
     if (!process.stdin.isTTY) {
         throw usageError("No terminal to ask for the password: pipe it in with --password-stdin");
     }
-    const password = await prompt("Password:");
+    const password = await prompt(`${label}:`);
     if (password.length === 0) throw usageError("The password must not be empty");
-    if (confirm && (await prompt("Password again:")) !== password) {
+    if (confirm && (await prompt(`${label} again:`)) !== password) {
         throw new CliError(ErrorCode.Error, "The passwords do not match");
     }
     return password;

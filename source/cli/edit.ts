@@ -56,7 +56,7 @@ export async function entryAdd(ctx: Context, [path]: Array<string>, values: Valu
     }
     const { vault, groups } = resolvePath(await listVaults(), path, "entry add");
     if (groups.length < 2) throw usageError("An entry path needs a group: bcup entry add Vault/Group/Title");
-    const password = generate ? generateFromOptions(values) : await readPassword({ fromStdin, confirm: !fromStdin });
+    const password = generate ? generateFromOptions(values) : await readPassword({ fromStdin, confirm: !fromStdin, label: "Password" });
     const properties: Record<string, string> = { password };
     for (const name of ["username", "url"]) {
         const value = text(values, name);

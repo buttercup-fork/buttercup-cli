@@ -24,7 +24,7 @@ bcup vault add https://dav.example.com/files/me/Vaults/new.bcup --username me --
 printf '%s\n%s\n' "$MASTER" "$DAV" | bcup vault add https://dav.example.com/v.bcup --username me --password-stdin
 ```
 
-- The URL names the vault file. The cli asks for the master password, then the WebDAV password. With `--password-stdin` they are two lines, master first. Without `--username` the server is used without signing in.
+- The URL names the vault file. The cli asks for the vault's master password (`Vault password:`), then the WebDAV password (`WebDAV password:`). With `--password-stdin` they are two lines, master first. Without `--username` the server is used without signing in.
 - Never put the username or password in the URL: other users of the computer can see a command's arguments, so the cli refuses it.
 - The WebDAV password is stored only inside the vault's connection details, encrypted with the master password.
 - `https://` is expected. Plain `http://` is refused unless the server is this computer (`localhost`); `--allow-http` accepts it for another computer, which sends the WebDAV password and the vault unencrypted. Certificates are always checked.
