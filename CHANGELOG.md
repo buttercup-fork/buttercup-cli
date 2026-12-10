@@ -24,7 +24,7 @@ The cli was closed upstream in March 2025. This fork rebuilds it on the current 
    * `express`, `iocane`, `minimist`, `body-parser` and the other packages of the old daemon and menus are no longer used
    * `npm audit` is clean: `fast-xml-parser` (under core's `webdav`) is refreshed to 5.12.1, and an override gives `webdav` `minimatch` 11.0.9, as core does
  * **Features**:
-   * Vaults: `status`, `list`, `unlock`, `lock` (`--all`), `vault add` (a file, `--create`, or a WebDAV `https://` URL with `--username`), `vault list`, `vault remove`, `daemon stop`
+   * Vaults: `status`, `list`, `unlock`, `lock` (`--all`), `vault add` (a file, `--create`, or a WebDAV `https://` URL with `--username`), `vault list`, `vault remove`, `daemon stop`. The prompts name the password they ask for: `Vault password:` for the vault's master password, then `WebDAV password:` for a WebDAV vault, and `Password:` for an entry's password
    * Entries: `get` and `copy` (`--field`), `otp` (time-based codes, computed in the daemon, which sends only the current code), `search`, `generate`
    * Editing: `entry add`, `entry edit`, `entry set`, `entry unset`, `entry move`, `entry delete` (to Trash, or `--permanent --yes`), `group add`, `group rename`, `group move`, `group delete`
    * `export` (Buttercup CSV, a new file only you can read) and `import` (nine formats, into a group of its own)
