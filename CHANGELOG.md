@@ -1,8 +1,8 @@
 # Buttercup CLI changelog
 
-## Unreleased (codekunde fork)
+## v1.0.0 (CodeKunde fork, 2026-12-17)
 
-The cli was closed upstream in March 2025. This fork rebuilds it on the current Buttercup core; almost nothing of 0.5.0's command line is left, so read the README before you upgrade a script.
+The first release of the fork, on npm as `@buttercup-fork/cli`. The cli was closed upstream in March 2025. This fork rebuilds it on the current Buttercup core (8.2.0); almost nothing of 0.5.0's command line is left, so read the README before you upgrade a script.
 
  * **Breaking**:
    * Requires NodeJS 22 or newer. The cli is now ESM and TypeScript 6 (strict), built on the fork's core instead of `buttercup` 5 from npm
@@ -17,12 +17,12 @@ The cli was closed upstream in March 2025. This fork rebuilds it on the current 
    * Master passwords are never taken as arguments: `--password-stdin` or a hidden prompt. Secret values for `entry add` and `entry set` come from stdin, `--generate` or the prompt
    * A vault that fails to add is removed again, instead of staying in the list, locked and impossible to unlock
    * `vault add` refuses to replace an existing file with a new empty vault
-   * WebDAV: plain `http` to another computer is refused unless `--allow-http`, and the sign-in is dropped when the server redirects to another port or host (the cli now uses the fork's `@buttercup/fetch`, which uses NodeJS' own fetch)
+   * WebDAV: plain `http` to another computer is refused unless `--allow-http`, and the sign-in is dropped when the server redirects to another port or host (core now makes WebDAV requests with NodeJS' own fetch)
    * `copy` clears the clipboard after 30 seconds, only if it still holds the copied value; the helper that clears it gets a salted hash, not the value
    * Text from a vault (entry titles, usernames, URLs, group names, and messages that quote them) shows control characters as `\xNN` instead of passing them to the terminal, which could act on them (set the clipboard, rewrite the screen). `--json` output and the values `get` prints are unchanged
    * On Windows, `copy` marks the value so clipboard history (Win+V) and cloud clipboard skip it, with the same three clipboard formats Buttercup desktop sets; it used to be a plain `Set-Clipboard`, which both kept
    * `express`, `iocane`, `minimist`, `body-parser` and the other packages of the old daemon and menus are no longer used
-   * `npm audit` is clean: `fast-xml-parser` (under core's `webdav`) is refreshed to 5.12.1, and an override gives `webdav` `minimatch` 11.0.9, as core does
+   * `npm audit` finds nothing in this repository: an override gives core's `webdav` `minimatch` 11.0.11 or newer (installed from npm, see Known issues)
  * **Features**:
    * Vaults: `status`, `list`, `unlock`, `lock` (`--all`), `vault add` (a file, `--create`, or a WebDAV `https://` URL with `--username`), `vault list`, `vault remove`, `daemon stop`. The prompts name the password they ask for: `Vault password:` for the vault's master password, then `WebDAV password:` for a WebDAV vault, and `Password:` for an entry's password
    * Entries: `get` and `copy` (`--field`), `otp` (time-based codes, computed in the daemon, which sends only the current code), `search`, `generate`
@@ -37,7 +37,7 @@ The cli was closed upstream in March 2025. This fork rebuilds it on the current 
  * **Documentation**:
    * A user guide, `docs/guide.md`: each feature in detail (moved from the README, which now keeps install, quick start and a link), the `--json` output of every command, exit codes, and the security behaviour: the daemon, what crosses its connection, the files on disk, secrets and arguments, the clipboard's limits, and what the cli does not protect against. A test keeps its command table in step with the cli's commands
  * **Known issues**:
-   * `npm install -g` straight from git or a packed tarball fails while some dependencies are installed from git; the README gives the routes that work
+   * `npm audit` on an installed copy lists `minimatch` 11.0.3 under core's `webdav` (GHSA-cf2h-pxjq-68xw, high; GHSA-c859-jr93-m5j4 and GHSA-hqmv-qgp3-jx75, moderate), because npm uses a package's `overrides` only in its own repository. bcup does not reach it: `webdav` uses `minimatch` only for its `glob` option, which core does not pass
    * In PowerShell, write `'--'` quoted before the program of `bcup run`: PowerShell drops a bare `--` when it calls `bcup.ps1`. Without it, `bcup run` stops with a usage error that says the `--` is missing (on Windows with this hint) and the program does not start
 
 ## 0.5.0 and earlier (upstream)

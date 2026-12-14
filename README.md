@@ -8,26 +8,23 @@
 
 # Buttercup CLI
 
-**CodeKunde fork** of [buttercup/buttercup-cli](https://github.com/buttercup/buttercup-cli), rebuilt on the current Buttercup core. Work in progress: not on npm and not released yet.
+**CodeKunde fork** of [buttercup/buttercup-cli](https://github.com/buttercup/buttercup-cli), rebuilt on the current Buttercup core. See [`CHANGELOG.md`](CHANGELOG.md) for what has changed.
+
+This fork is not affiliated with, endorsed by, or supported by the original Buttercup maintainers. It has not yet undergone an independent security audit (this line will be removed once/if one happens).
 
 Buttercup password vaults on the command line, with the same `.bcup` files as the [desktop app](https://github.com/buttercup-fork/buttercup-desktop).
 
 ## Install
 
-Needs Node.js 22 or later.
+Needs [Node.js](https://nodejs.org) 22 or later; tested on 22 and 24. Use 22.24.0, 24.24.0 or newer, which fix security problems in Node.js itself.
 
 ```sh
-git clone https://github.com/buttercup-fork/buttercup-cli.git
-cd buttercup-cli
-npm ci              # installs the locked dependencies and builds the cli
-npm install -g .    # puts the bcup command on your PATH
+npm install -g @buttercup-fork/cli    # puts the bcup command on your PATH
 ```
 
-A direct `npm install -g` from git or from a packed tarball does not work yet. Some dependencies are installed from git and built while installing, and a global install keeps npm from installing the tools they build with. This goes away once they are published to npm. Until then, use the steps above, or install into a folder of your own without `-g`:
+The same command updates it; run `bcup daemon stop` first, so the new version starts its own daemon. `npm uninstall -g @buttercup-fork/cli` removes it and leaves your vaults where they are.
 
-```sh
-npm install --prefix ~/.local/lib/bcup buttercup-cli-0.5.0.tgz   # bcup is in ~/.local/lib/bcup/node_modules/.bin
-```
+Tested on Windows and Linux. macOS should work, but has not been tested.
 
 ## Use
 
@@ -43,7 +40,7 @@ bcup get personal/Email/GitHub --field username
 bcup copy personal/Email/GitHub                # copy it; the clipboard is cleared after 30 s
 bcup otp personal/Email/GitHub                 # the current one-time code
 bcup generate --length 24                      # a new random password
-bcup run --env personal/Dev/MyApp -- npm start # a program with vault secrets as variables
+bcup run --env personal/Dev/MyApp -- npm start # a program with vault secrets as variables (PowerShell: see below)
 bcup inject -i config.yml.tpl -o config.yml    # fill {{ bcup://... }} placeholders
 bcup setup gh personal/Tokens/GitHub           # print a gh function that takes its token from the vault
 bcup lock --all
@@ -53,6 +50,8 @@ bcup daemon stop
 ```
 
 Run `bcup help` for every command and option. An entry is `Vault/Group/.../Title`; with one vault, the vault part can be left out (`bcup get Email/GitHub`). When two entries share a title, the cli lists their ids: name one with `--id`.
+
+On Windows, `npm` is a batch file and PowerShell drops a bare `--`, so there the `run` line is `bcup run --env personal/Dev/MyApp --allow-batch '--' npm start`.
 
 ## User guide
 
@@ -66,7 +65,9 @@ Run `bcup help` for every command and option. An entry is `Vault/Group/.../Title
 ## Development
 
 ```sh
-npm install
+git clone https://github.com/buttercup-fork/buttercup-cli.git
+cd buttercup-cli
+npm ci          # installs the locked dependencies and builds the cli
 npm test        # builds, then runs the tests (they start real daemons in temporary homes)
 ```
 
