@@ -3,11 +3,13 @@ import path from "node:path";
 import {
     Credentials,
     Entry,
+    ErrorCode as CoreErrorCode,
     Group,
     VaultSource,
     VaultSourceStatus,
     VaultManager,
     WebDAVDatasource,
+    getErrorCode,
     init
 } from "buttercup";
 import { FileStorageInterface } from "./FileStorageInterface.js";
@@ -72,6 +74,22 @@ export function webdavError(err: unknown, where: string): unknown {
     if (status === 404) return new DaemonError(ErrorCode.NotFound, `No vault file at ${where}`);
     if (status !== null) return new DaemonError(ErrorCode.Error, `The WebDAV server at ${where} answered HTTP ${status}`);
     if (code !== null) return new DaemonError(ErrorCode.Error, `Could not reach the WebDAV server at ${where} (${code})`);
+    return err;
+}
+
+/** Core's prefix when a source's stored credentials do not open with the master password */
+const CREDENTIALS_DECRYPTION = "Failed decrypting credentials";
+
+/**
+ * A failed decryption as a message for the user (B-909); other errors come back
+ * unchanged. A known vault's stored credentials are opened with the master password
+ * before its file is read, so a failure there is a wrong password (desktop's rule). A
+ * vault being added has no such step: its file can be damaged just as well.
+ */
+function passwordError(err: unknown, name: string, adding: boolean): unknown {
+    if (!(err instanceof Error) || getErrorCode(err) !== CoreErrorCode.DecryptionFailed) return err;
+    if (adding) return new DaemonError(ErrorCode.Error, `Could not open ${name}: wrong master password, or the file is damaged`);
+    if (err.message.includes(CREDENTIALS_DECRYPTION)) return new DaemonError(ErrorCode.Error, `Wrong master password for ${name}`);
     return err;
 }
 
@@ -164,7 +182,8 @@ export async function addVault(payload: AddVaultPayload): Promise<VaultSource> {
     } catch (err) {
         // B-703: a vault that cannot be opened or created does not stay in the list
         await manager.removeSource(source.id);
-        throw where === null ? err : webdavError(err, where);
+        const failure = where === null ? err : webdavError(err, where);
+        throw passwordError(failure, where ?? payload.path ?? name, true);
     }
     return source;
 }
@@ -254,7 +273,8 @@ export async function unlockVault(id: UUID, masterPassword: string | null): Prom
     try {
         await source.unlock(Credentials.fromPassword(masterPassword));
     } catch (err) {
-        throw source.type === DatasourceType.WebDAV ? webdavError(err, source.name) : err;
+        const failure = source.type === DatasourceType.WebDAV ? webdavError(err, source.name) : err;
+        throw passwordError(failure, source.name, false);
     }
     return sourceToDescription(source, manager.sources);
 }

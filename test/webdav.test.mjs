@@ -134,6 +134,10 @@ describe("WebDAV vaults (4a)", () => {
     test("lock, then unlock with one stdin line fetches the vault from the server again", async () => {
         ok(await cli(["lock", "work"]));
         const gets = countFor(server, REMOTE, "GET");
+        const wrong = await cli(["unlock", "work", "--password-stdin"], { input: "wrong-typed-password\n" });
+        assert.equal(wrong.code, 1);
+        assert.equal(wrong.stderr.trim(), "bcup: Wrong master password for work");
+        assert.equal(countFor(server, REMOTE, "GET"), gets, "a wrong master password reached the server");
         ok(await cli(["unlock", "work", "--password-stdin"], { input: `${PASSWORD}\n` }));
         assert.ok(countFor(server, REMOTE, "GET") > gets, "unlock did not fetch from the server");
         assert.equal((await cli(["get", "work/Email/Saved"])).stdout.trim(), "saved-pass");
@@ -158,6 +162,18 @@ describe("WebDAV vaults (4a)", () => {
         assert.equal(result.code, 1, result.stdout);
         assert.match(json(result).error.message, /WebDAV sign-in failed/);
         noLeak(result, [wrong, PASSWORD, "sign-in reply body"]);
+        const list = json(ok(await cli(["vault", "list", "--json"])));
+        assert.ok(!list.vaults.some((vault) => vault.name === "wrong"));
+    });
+
+    test("a wrong master password for a vault on the server: exit 1, says so, not added (B-909)", async () => {
+        const result = await cli(
+            ["vault", "add", `${server.url}${REMOTE}`, "--username", DAV_USER, "--name", "wrong", "--password-stdin"],
+            { input: `wrong-typed-password\n${DAV_PASSWORD}\n` }
+        );
+        assert.equal(result.code, 1);
+        assert.match(result.stderr, /^bcup: Could not open http.*: wrong master password, or the file is damaged$/m);
+        noLeak(result, ["wrong-typed-password", DAV_PASSWORD]);
         const list = json(ok(await cli(["vault", "list", "--json"])));
         assert.ok(!list.vaults.some((vault) => vault.name === "wrong"));
     });
