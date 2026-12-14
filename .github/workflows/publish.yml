@@ -5,6 +5,8 @@ name: Publish
 # or with `npm stage approve`; this workflow cannot approve its own stage.
 # Started by hand on GitHub only. The npm trusted publisher is bound to this
 # file name and to the `release` environment: renaming either breaks it.
+# GitHub does not list this workflow if it arrives with a new repository's first push;
+# a later push that changes this file should add it.
 on:
   workflow_dispatch:
     inputs:
