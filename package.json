@@ -1,6 +1,6 @@
 {
   "name": "@buttercup-fork/cli",
-  "version": "0.5.0",
+  "version": "1.0.0",
   "description": "Buttercup command line application",
   "type": "module",
   "main": "dist/index.js",
@@ -38,9 +38,9 @@
   "homepage": "https://github.com/buttercup-fork/buttercup-cli#readme",
   "dependencies": {
     "@buttercup/exporter": "npm:@buttercup-fork/exporter@^1.2.1",
-    "@buttercup/importer": "npm:@buttercup-fork/importer@^3.2.1",
+    "@buttercup/importer": "npm:@buttercup-fork/importer@^3.2.2",
     "boxen": "^9.0.0",
-    "buttercup": "npm:@buttercup-fork/core@^8.1.1",
+    "buttercup": "npm:@buttercup-fork/core@^8.2.0",
     "chalk": "^6.0.1",
     "cli-table3": "^0.6.5",
     "configstore": "^8.0.0",
@@ -56,7 +56,7 @@
   "overrides": {
     "@buttercup/fetch": "npm:@buttercup-fork/fetch@^0.4.0",
     "webdav": {
-      "minimatch": "^11.0.9"
+      "minimatch": "^11.0.11"
     }
   }
 }
