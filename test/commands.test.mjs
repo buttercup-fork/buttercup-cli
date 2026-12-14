@@ -16,7 +16,7 @@
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ROOT, makeFixtureVault, readDaemonFile, runCli, send, startDaemon, useTempHome } from "./helpers.mjs";
 
@@ -186,8 +186,9 @@ describe("command line (3a)", () => {
     });
 
     test("unlock --password-stdin: a wrong password fails, the right one unlocks", async () => {
-        const wrong = await cli(["unlock", "work", "--password-stdin"], { input: "wrong\n" });
+        const wrong = await cli(["unlock", "work", "--password-stdin"], { input: "wrong-typed-password\n" });
         assert.equal(wrong.code, 1);
+        assert.equal(wrong.stderr.trim(), "bcup: Wrong master password for work");
         const right = await cli(["unlock", "work", "--password-stdin", "--json"], { input: PASSWORD_IN });
         assert.equal(right.code, 0, right.stderr);
         assert.equal(json(right).vault.status, "unlocked");
@@ -200,6 +201,22 @@ describe("command line (3a)", () => {
         assert.equal(vault.name, "second");
         assert.equal(vault.status, "unlocked");
         assert.ok(existsSync(path.join(home.home, "second.bcup")), "second.bcup not created in the working folder");
+    });
+
+    test("vault add of an existing file with a wrong password says so, and the vault is not added (B-909)", async () => {
+        const result = await cli(["vault", "add", WORK, "--name", "again", "--password-stdin"], { input: "wrong-typed-password\n" });
+        assert.equal(result.code, 1);
+        assert.equal(result.stderr.trim(), `bcup: Could not open ${WORK}: wrong master password, or the file is damaged`);
+        const list = json(await cli(["vault", "list", "--json"]));
+        assert.ok(!list.vaults.some((vault) => vault.name === "again"));
+    });
+
+    test("a file that is no vault is not called a wrong password (B-909)", async () => {
+        const file = path.join(home.home, "not-a-vault.bcup");
+        writeFileSync(file, "just some text");
+        const result = await cli(["vault", "add", file, "--password-stdin"], { input: PASSWORD_IN });
+        assert.equal(result.code, 1);
+        assert.doesNotMatch(result.stderr, /master password/);
     });
 
     test("vault add --create refuses an existing file and leaves it alone", async () => {
